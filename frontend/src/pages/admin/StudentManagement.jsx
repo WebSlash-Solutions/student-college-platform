@@ -325,6 +325,22 @@ const readSubmittedApplications = () => {
   }
 };
 
+const getApplicationStudentStatus = (status) => {
+  const normalized = String(status || "").trim().toUpperCase();
+
+  if (normalized === "APPROVED") return "Active";
+  if (normalized === "REJECTED") return "Blocked";
+  return "Pending";
+};
+
+const getApplicationListStatus = (status) => {
+  const normalized = String(status || "").trim().toUpperCase();
+
+  if (normalized === "APPROVED") return "Accepted";
+  if (normalized === "REJECTED") return "Rejected";
+  return "Submitted";
+};
+
 const mapBackendApplicationToStudent = (application) => {
   const applicationId = String(application?.id ?? "");
   const subjectMarks = {};
@@ -353,7 +369,7 @@ const mapBackendApplicationToStudent = (application) => {
     college: application.collegeName || "—",
     course: application.courseName || "—",
     applications: 1,
-    status: "Pending",
+    status: getApplicationStudentStatus(application.status),
     registered: new Date().toLocaleDateString("en-GB", {
       day: "2-digit",
       month: "short",
@@ -370,7 +386,7 @@ const mapBackendApplicationToStudent = (application) => {
       {
         college: application.collegeName || "—",
         course: application.courseName || "—",
-        status: "Submitted",
+        status: getApplicationListStatus(application.status),
         applicationId,
         appliedOn: application.appliedOn || "",
       },
@@ -416,11 +432,35 @@ const mergeBackendApplications = (currentStudents, applications) => {
       const existing = nextStudents[existingIndex];
       const existingApplications = existing.applicationList || [];
 
-      if (
-        existingApplications.some(
-          (item) => String(item.applicationId || "") === applicationId,
-        )
-      ) {
+      const applicationAlreadyExists = existingApplications.some(
+        (item) => String(item.applicationId || "") === applicationId,
+      );
+
+      if (applicationAlreadyExists) {
+        nextStudents[existingIndex] = {
+          ...existing,
+          applicationId,
+          name: application.name || existing.name,
+          phone: application.phone || existing.phone,
+          email: application.email || existing.email,
+          dob: application.dob || existing.dob,
+          gender: application.gender || existing.gender,
+          college: application.collegeName || existing.college,
+          course: application.courseName || existing.course,
+          city: application.city || existing.city,
+          status: getApplicationStudentStatus(application.status),
+          applicationList: existingApplications.map((item) =>
+            String(item.applicationId || "") === applicationId
+              ? {
+                  ...item,
+                  college: application.collegeName || item.college,
+                  course: application.courseName || item.course,
+                  status: getApplicationListStatus(application.status),
+                }
+              : item,
+          ),
+          cutoff: application.cutoff ?? existing.cutoff,
+        };
         return;
       }
 
@@ -435,14 +475,14 @@ const mergeBackendApplications = (currentStudents, applications) => {
         college: application.collegeName || existing.college,
         course: application.courseName || existing.course,
         city: application.city || existing.city,
-        status: "Pending",
+        status: getApplicationStudentStatus(application.status),
         applications: (Number(existing.applications) || 0) + 1,
         applicationList: [
           ...existingApplications,
           {
             college: application.collegeName || "—",
             course: application.courseName || "—",
-            status: "Submitted",
+            status: getApplicationListStatus(application.status),
             applicationId,
           },
         ],
@@ -592,6 +632,11 @@ const mergeSubmittedApplications = (currentStudents, submittedApplications) => {
   return nextStudents;
 };
 
+export const getInitialStudentRecords = () =>
+  mergeSubmittedApplications(studentsData, readSubmittedApplications());
+
+export const mergeStudentRecordsWithBackendApplications = mergeBackendApplications;
+
 const EMPTY_FORM = {
   name: "",
   email: "",
@@ -628,6 +673,13 @@ function StudentManagementContent({ topSearch = "" }) {
   const [students, setStudents] = useState(() =>
     mergeSubmittedApplications(studentsData, readSubmittedApplications()),
   );
+
+  useEffect(() => {
+    localStorage.setItem("scp_admin_students", JSON.stringify(students));
+    window.dispatchEvent(
+      new CustomEvent("scp:students-updated", { detail: students }),
+    );
+  }, [students]);
   const [selectedId, setSelectedId] = useState(null);
   const [search, setSearch] = useState("");
 
@@ -655,7 +707,7 @@ function StudentManagementContent({ topSearch = "" }) {
 
     const loadNewApplications = async () => {
       try {
-        const response = await fetch(`${APPLICATION_API}/status/NEW`);
+        const response = await fetch(APPLICATION_API);
 
         if (!response.ok) {
           throw new Error(`Failed to load applications: ${response.status}`);
@@ -669,7 +721,7 @@ function StudentManagementContent({ topSearch = "" }) {
           );
         }
       } catch (error) {
-        console.error("Unable to load new applications from backend:", error);
+        console.error("Unable to load applications from backend:", error);
       }
     };
 

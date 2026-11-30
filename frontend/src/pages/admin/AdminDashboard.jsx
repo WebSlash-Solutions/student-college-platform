@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import StudentManagement from "./StudentManagement";
+import StudentManagement, {
+  getInitialStudentRecords,
+  mergeStudentRecordsWithBackendApplications,
+} from "./StudentManagement";
 import CourseManagement from "./CourseManagement";
 import Transactions from "./Transactions";
 import ReportsAnalytics from "./Reportsanalytics";
@@ -3276,20 +3279,25 @@ function StatCard({ icon, title, value, change, description, iconClass }) {
   );
 }
 
-const LEAD_STATUS = [
-  { key: "New", count: 6205, pct: 34, color: "#f3b436" },
-  { key: "Purchased", count: 5110, pct: 28, color: "#2f80ed" },
-  { key: "Converted", count: 4380, pct: 24, color: "#19bb7d" },
-  { key: "Invalid", count: 2555, pct: 14, color: "#ef626c" },
-];
-const LEAD_TOTAL = LEAD_STATUS.reduce((sum, l) => sum + l.count, 0);
-
-function LeadStatusCard() {
+function LeadStatusCard({ students = [] }) {
   const [ready, setReady] = useState(false);
   const [hover, setHover] = useState(null);
   const [selected, setSelected] = useState(null);
   const [total, setTotal] = useState(0);
   const toggle = (key) => setSelected((cur) => (cur === key ? null : key));
+
+  // Match the Student Management tabs: Pending = New Requests, Blocked = Invalid.
+  const leadCounts = [
+    { key: "New", count: students.filter((student) => student.status === "Pending").length, color: "#f3b436" },
+    { key: "Purchased", count: students.filter((student) => student.leadStatus === "Purchased" && student.status !== "Pending" && student.status !== "Blocked").length, color: "#2f80ed" },
+    { key: "Converted", count: students.filter((student) => student.leadStatus === "Converted" && student.status !== "Pending" && student.status !== "Blocked").length, color: "#19bb7d" },
+    { key: "Invalid", count: students.filter((student) => student.status === "Blocked" || (student.leadStatus === "Invalid" && student.status !== "Pending")).length, color: "#ef626c" },
+  ];
+  const leadTotal = leadCounts.reduce((sum, lead) => sum + lead.count, 0);
+  const LEAD_STATUS = leadCounts.map((lead) => ({
+    ...lead,
+    pct: leadTotal ? Math.round((lead.count / leadTotal) * 100) : 0,
+  }));
 
   useEffect(() => {
     const timer = setTimeout(() => setReady(true), 150);
@@ -3297,15 +3305,16 @@ function LeadStatusCard() {
     let frame;
     const tick = (time) => {
       const progress = Math.min((time - start) / 1400, 1);
-      setTotal(Math.round(LEAD_TOTAL * (1 - Math.pow(1 - progress, 3))));
+      setTotal(Math.round(leadTotal * (1 - Math.pow(1 - progress, 3))));
       if (progress < 1) frame = requestAnimationFrame(tick);
     };
+    setTotal(0);
     frame = requestAnimationFrame(tick);
     return () => {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [leadTotal]);
 
   const shown = hover || selected;
   const active = LEAD_STATUS.find((l) => l.key === shown);
@@ -3315,7 +3324,7 @@ function LeadStatusCard() {
 
   let acc = 0;
   const segs = LEAD_STATUS.map((l) => {
-    const len = (l.count / LEAD_TOTAL) * C;
+    const len = leadTotal ? (l.count / leadTotal) * C : 0;
     const seg = { ...l, len, offset: acc };
     acc += len;
     return seg;
@@ -3451,38 +3460,102 @@ function DashboardHome() {
   const [showAllLeads, setShowAllLeads] = useState(false);
   const [showAllActivities, setShowAllActivities] = useState(false);
 
+  const [dashboardStudents, setDashboardStudents] = useState(() => {
+    try {
+      const savedStudents = JSON.parse(
+        localStorage.getItem("scp_admin_students") || "null",
+      );
+      return Array.isArray(savedStudents)
+        ? savedStudents
+        : getInitialStudentRecords();
+    } catch {
+      return getInitialStudentRecords();
+    }
+  });
+
+  useEffect(() => {
+    const syncStudents = (event) => {
+      if (Array.isArray(event?.detail)) {
+        setDashboardStudents(event.detail);
+        return;
+      }
+
+      try {
+        const savedStudents = JSON.parse(
+          localStorage.getItem("scp_admin_students") || "null",
+        );
+        if (Array.isArray(savedStudents)) setDashboardStudents(savedStudents);
+      } catch (error) {
+        console.error("Unable to sync student records:", error);
+      }
+    };
+
+    window.addEventListener("scp:students-updated", syncStudents);
+    window.addEventListener("storage", syncStudents);
+
+    let cancelled = false;
+    const loadBackendApplications = async () => {
+      try {
+        const response = await fetch("http://localhost:8080/api/applications");
+        if (!response.ok) {
+          throw new Error(`Failed to load applications: ${response.status}`);
+        }
+
+        const applications = await response.json();
+        if (!cancelled && Array.isArray(applications)) {
+          setDashboardStudents((current) =>
+            mergeStudentRecordsWithBackendApplications(current, applications),
+          );
+        }
+      } catch (error) {
+        console.error("Unable to load student applications:", error);
+      }
+    };
+
+    loadBackendApplications();
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("scp:students-updated", syncStudents);
+      window.removeEventListener("storage", syncStudents);
+    };
+  }, []);
+
   const [chartPeriod, setChartPeriod] = useState("30D");
   const [hoverIndex, setHoverIndex] = useState(null);
 
   const today = new Date();
   const formatChartDate = (date) =>
     date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
-  const makeDayLabels = (count, daysBack) =>
+  const makeDayDates = (count, daysBack) =>
     Array.from({ length: count }, (_, index) => {
       const date = new Date(today);
+      date.setHours(0, 0, 0, 0);
       date.setDate(
         today.getDate() -
           daysBack +
           Math.round((daysBack * index) / (count - 1)),
       );
-      return formatChartDate(date);
+      return date;
     });
+  const makeDayLabels = (count, daysBack) =>
+    makeDayDates(count, daysBack).map(formatChartDate);
+  const makeMonthDates = (count) =>
+    Array.from({ length: count }, (_, index) =>
+      new Date(today.getFullYear(), today.getMonth() - (count - 1 - index), 1),
+    );
   const makeMonthLabels = (count) =>
-    Array.from({ length: count }, (_, index) => {
-      const date = new Date(
-        today.getFullYear(),
-        today.getMonth() - (count - 1 - index),
-        1,
-      );
-      return date.toLocaleDateString("en-GB", {
+    makeMonthDates(count).map((date) =>
+      date.toLocaleDateString("en-GB", {
         month: "short",
         year: count === 12 ? "2-digit" : undefined,
-      });
-    });
+      }),
+    );
 
   const chartData = {
     "7D": {
       values: [120, 210, 180, 360, 310, 470, 540],
+      dates: makeDayDates(7, 6),
       labels: makeDayLabels(7, 6),
     },
 
@@ -3491,29 +3564,68 @@ function DashboardHome() {
         80, 150, 320, 240, 420, 370, 480, 430, 610, 500, 660, 550, 720, 680,
         810,
       ],
+      dates: makeDayDates(15, 29),
       labels: makeDayLabels(15, 29),
     },
 
     "3M": {
       values: [180, 260, 220, 390, 340, 480, 430, 560, 510, 640, 590, 710],
+      dates: makeDayDates(12, 89),
       labels: makeDayLabels(12, 89),
     },
 
     "6M": {
       values: [120, 180, 250, 220, 340, 300, 430, 390, 510, 470, 620, 580],
+      dates: makeDayDates(12, 182),
       labels: makeDayLabels(12, 182),
     },
 
     "1Y": {
       values: [100, 180, 150, 240, 300, 270, 390, 450, 420, 560, 650, 810],
+      dates: makeMonthDates(12),
       labels: makeMonthLabels(12),
     },
   };
 
   const activeChart = chartData[chartPeriod];
 
+  const getStudentRegistrationDate = (student) => {
+    const rawDate =
+      student.registered || student.createdAt || student.created_at || student.appliedOn;
+    if (!rawDate) return null;
+
+    // Student Management stores dates such as "29 Sep 2026"; also accept ISO dates.
+    const parsedDate = new Date(rawDate);
+    if (Number.isNaN(parsedDate.getTime())) return null;
+    parsedDate.setHours(0, 0, 0, 0);
+    return parsedDate;
+  };
+
+  const getStudentActivityValues = () => {
+    const values = Array(activeChart.dates.length).fill(0);
+    const firstDate = activeChart.dates[0];
+    const lastDate = new Date(today);
+    lastDate.setHours(23, 59, 59, 999);
+    const range = Math.max(lastDate.getTime() - firstDate.getTime(), 1);
+
+    dashboardStudents.forEach((student) => {
+      const registeredDate = getStudentRegistrationDate(student);
+      if (!registeredDate || registeredDate < firstDate || registeredDate > lastDate) {
+        return;
+      }
+      const position = (registeredDate.getTime() - firstDate.getTime()) / range;
+      const bucketIndex = Math.min(
+        activeChart.dates.length - 1,
+        Math.max(0, Math.round(position * (activeChart.dates.length - 1))),
+      );
+      values[bucketIndex] += 1;
+    });
+
+    return values;
+  };
+
   const chartSeries = [
-    { name: "Students", color: "#2f80ed", values: activeChart.values },
+    { name: "Students", color: "#2f80ed", values: getStudentActivityValues() },
     {
       name: "Colleges",
       color: "#19bb7d",
@@ -3568,88 +3680,20 @@ function DashboardHome() {
     });
   };
 
-  const recentLeads = [
-    {
-      id: "STU10928",
-      student: "Keerthana",
-      college: "ABC Engineering College",
-      course: "B.Tech CSE",
-      status: "New",
-      date: formatLeadDate(0),
-    },
-    {
-      id: "STU10927",
-      student: "Rahul K",
-      college: "PSG College",
-      course: "B.Tech Mechanical",
-      status: "Purchased",
-      date: formatLeadDate(0),
-    },
-    {
-      id: "STU10926",
-      student: "Ananya R",
-      college: "City College",
-      course: "BCA",
-      status: "Converted",
-      date: formatLeadDate(1),
-    },
-    {
-      id: "STU10925",
-      student: "Arjun P",
-      college: "St. Joseph's College",
-      course: "B.Com",
-      status: "New",
-      date: formatLeadDate(1),
-    },
-    {
-      id: "STU10924",
-      student: "Sneha M",
-      college: "Medical College",
-      course: "B.Sc Nursing",
-      status: "Invalid",
-      date: formatLeadDate(2),
-    },
-    {
-      id: "STU10923",
-      student: "Vignesh R",
-      college: "Kumaraguru College",
-      course: "B.Tech IT",
-      status: "Purchased",
-      date: formatLeadDate(2),
-    },
-    {
-      id: "STU10922",
-      student: "Priya S",
-      college: "PSG College",
-      course: "BCA",
-      status: "Converted",
-      date: formatLeadDate(3),
-    },
-    {
-      id: "STU10921",
-      student: "Karthik M",
-      college: "City College",
-      course: "B.Tech ECE",
-      status: "New",
-      date: formatLeadDate(3),
-    },
-    {
-      id: "STU10920",
-      student: "Divya P",
-      college: "St. Joseph's College",
-      course: "B.Com",
-      status: "Purchased",
-      date: formatLeadDate(4),
-    },
-    {
-      id: "STU10919",
-      student: "Arun K",
-      college: "ABC Engineering College",
-      course: "B.Tech CSE",
-      status: "Converted",
-      date: formatLeadDate(4),
-    },
-  ];
+  const recentLeads = dashboardStudents.map((student) => ({
+    id: student.id || "—",
+    student: student.name || "—",
+    college: student.college || "—",
+    course: student.course || "—",
+    status: ["New", "Purchased", "Converted", "Invalid"].includes(
+      student.leadStatus,
+    )
+      ? student.leadStatus
+      : student.status === "Blocked"
+        ? "Invalid"
+        : "New",
+    date: student.registered || "—",
+  }));
 
   const activities = [
     {
@@ -3743,7 +3787,7 @@ function DashboardHome() {
         <StatCard
           icon="♙"
           title="Total Students"
-          value="25,430"
+          value={dashboardStudents.length.toLocaleString("en-IN")}
           change="+12%"
           description="vs last month"
           iconClass="blue"
@@ -3976,7 +4020,7 @@ function DashboardHome() {
 
         {}
 
-        <LeadStatusCard />
+        <LeadStatusCard students={dashboardStudents} />
       </div>
 
       {}
