@@ -21,10 +21,34 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     public Application createApplication(Application application) {
 
-        if (application.getStatus() == null ||
-                application.getStatus().isBlank()) {
+        String phone = application.getPhone();
+        String email = application.getEmail();
 
-            application.setStatus("NEW");
+        boolean phoneExists =
+                phone != null &&
+                !phone.trim().isEmpty() &&
+                applicationRepository.existsByPhone(phone.trim());
+
+        boolean emailExists =
+                email != null &&
+                !email.trim().isEmpty() &&
+                applicationRepository.existsByEmail(email.trim());
+
+        /*
+         * Same phone OR same email already exists
+         * => DUPLICATE
+         *
+         * Otherwise
+         * => UNIQUE
+         *
+         * Existing record is NOT deleted.
+         * Existing record is NOT updated.
+         * New application is always saved as a new row.
+         */
+        if (phoneExists || emailExists) {
+            application.setStatus("DUPLICATE");
+        } else {
+            application.setStatus("UNIQUE");
         }
 
         return applicationRepository.save(application);

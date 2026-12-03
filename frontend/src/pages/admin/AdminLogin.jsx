@@ -65,6 +65,95 @@ const PROVIDERS = {
   facebook: { label: "Facebook", Icon: FacebookIcon, placeholder: "Email or phone", type: "text" },
 };
 
+const GATE_CORNERS = [
+  [-1, -1, "#1769e8"],
+  [1, -1, "#ffb703"],
+  [1, 1, "#14b8a6"],
+  [-1, 1, "#ff6b9d"],
+];
+
+// Jagged lightning path between two points (deterministic, so it never changes between renders).
+function boltPoints(x0, y0, x1, y1, seed, segments, amp) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  let r = seed * 9301 + 49297;
+  const rnd = () => {
+    r = (r * 9301 + 49297) % 233280;
+    return r / 233280;
+  };
+
+  const pts = [[x0, y0]];
+  for (let i = 1; i < segments; i += 1) {
+    const t = i / segments;
+    const off = (rnd() - 0.5) * 2 * amp * (1 - t * 0.55);
+    pts.push([x0 + dx * t + nx * off, y0 + dy * t + ny * off]);
+  }
+  pts.push([x1, y1]);
+  return pts;
+}
+
+const boltPath = (pts) =>
+  "M" + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" L");
+
+// Lightning from each of the 4 screen corners to the centre.
+// variant "in": creates the ball. variant "hit": strikes the ball (stops at its surface).
+function GateLightning({ variant }) {
+  const w = typeof window !== "undefined" ? window.innerWidth : 1280;
+  const h = typeof window !== "undefined" ? window.innerHeight : 720;
+  const cx = w / 2;
+  const cy = h / 2;
+  const stop = variant === "hit" ? 92 : 0;
+
+  return (
+    <>
+      {GATE_CORNERS.map(([, , color], i) => (
+        <span
+          key={`corner-${i}`}
+          className={`cc-gate-corner cc-gate-corner-${i} cc-gate-corner-${variant}`}
+          style={{ "--c": color }}
+        />
+      ))}
+
+      <svg
+        className={`cc-gate-bolts cc-gate-bolts-${variant}`}
+        viewBox={`0 0 ${w} ${h}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {GATE_CORNERS.map(([sx, sy, color], i) => {
+          const x0 = sx < 0 ? 0 : w;
+          const y0 = sy < 0 ? 0 : h;
+          const len = Math.hypot(cx - x0, cy - y0) || 1;
+          const x1 = cx - ((cx - x0) / len) * stop;
+          const y1 = cy - ((cy - y0) / len) * stop;
+
+          const pts = boltPoints(x0, y0, x1, y1, i + (variant === "hit" ? 7 : 3), 10, 44);
+          const main = boltPath(pts);
+
+          // a small fork branching off the main bolt
+          const [bx, by] = pts[4];
+          const ang = Math.atan2(y1 - y0, x1 - x0) + (i % 2 ? 0.6 : -0.6);
+          const fork = boltPath(
+            boltPoints(bx, by, bx + Math.cos(ang) * len * 0.22, by + Math.sin(ang) * len * 0.22, i + 11, 4, 16)
+          );
+
+          return (
+            <g key={i} className="cc-gate-bolt" style={{ "--c": color }}>
+              <path className="cc-bolt-glow" d={main} pathLength="1" />
+              <path className="cc-bolt-mid" d={main} pathLength="1" />
+              <path className="cc-bolt-mid cc-bolt-branch" d={fork} pathLength="1" />
+              <path className="cc-bolt-core" d={main} pathLength="1" />
+            </g>
+          );
+        })}
+      </svg>
+    </>
+  );
+}
+
 export default function AdminLogin() {
   const navigate = useNavigate();
 
@@ -254,7 +343,7 @@ export default function AdminLogin() {
           z-index: 1000;
           width: 100vw;
           height: 100vh;
-          overflow: auto;
+          overflow: hidden;
           display: flex;
           padding: 32px 24px;
           margin: 0;
@@ -597,6 +686,393 @@ export default function AdminLogin() {
         }
         .cc-visual-btn:hover { background: rgba(255,255,255,.28); transform: translateY(-1px); }
 
+        /* ---------- Login intro (college): white screen -> corner lightning -> ball -> jumps -> lightning strikes -> blast -> page opens ---------- */
+        @keyframes ccGateHide { to { visibility: hidden; } }
+
+        @keyframes ccBoltIn {
+          0%   { stroke-dashoffset: 1; opacity: 0; }
+          5%   { opacity: 1; }
+          20%  { stroke-dashoffset: 0; opacity: 1; }
+          28%  { opacity: .25; }
+          34%  { opacity: 1; }
+          42%  { opacity: .15; }
+          50%  { stroke-dashoffset: 0; opacity: 0; }
+          50.1% { stroke-dashoffset: 1; opacity: 0; }
+          54%  { opacity: 1; }
+          62%  { stroke-dashoffset: 0; opacity: 1; }
+          70%  { opacity: .3; }
+          78%  { opacity: 1; }
+          100% { stroke-dashoffset: 0; opacity: 0; }
+        }
+        @keyframes ccBoltHit {
+          0%   { stroke-dashoffset: 1; opacity: 0; }
+          8%   { opacity: 1; }
+          25%  { stroke-dashoffset: 0; opacity: 1; }
+          40%  { opacity: .4; }
+          52%  { opacity: 1; }
+          68%  { opacity: .5; }
+          82%  { opacity: 1; }
+          100% { stroke-dashoffset: 0; opacity: 0; }
+        }
+        @keyframes ccCornerCharge {
+          0%   { opacity: 0;  transform: scale(.3); }
+          80%  { opacity: .85; transform: scale(1); }
+          100% { opacity: 0;  transform: scale(1.35); }
+        }
+        @keyframes ccBallIn {
+          0%   { transform: scale(0); }
+          60%  { transform: scale(1.2); }
+          100% { transform: scale(1); }
+        }
+        @keyframes ccBorn {
+          0%   { opacity: .8; transform: scale(.3); }
+          100% { opacity: 0;  transform: scale(2.6); }
+        }
+        @keyframes ccBallJump {
+          0%   { transform: translateY(0) scale(1, 1);        animation-timing-function: ease-out; }
+          8%   { transform: translateY(0) scale(1.12, .88);   animation-timing-function: cubic-bezier(.2, .7, .35, 1); }
+          50%  { transform: translateY(calc(0px - min(24vh, 180px))) scale(.94, 1.07); animation-timing-function: cubic-bezier(.65, 0, .85, .35); }
+          92%  { transform: translateY(0) scale(1.14, .86);   animation-timing-function: ease-out; }
+          100% { transform: translateY(0) scale(1, 1); }
+        }
+        @keyframes ccShadowJump {
+          0%   { transform: scaleX(1);    opacity: 1;   animation-timing-function: ease-out; }
+          8%   { transform: scaleX(1.06); opacity: 1;   animation-timing-function: cubic-bezier(.2, .7, .35, 1); }
+          50%  { transform: scaleX(.5);   opacity: .4;  animation-timing-function: cubic-bezier(.65, 0, .85, .35); }
+          92%  { transform: scaleX(1.08); opacity: 1;   animation-timing-function: ease-out; }
+          100% { transform: scaleX(1);    opacity: 1; }
+        }
+        @keyframes ccAura {
+          from { transform: scale(.92); opacity: .6; }
+          to   { transform: scale(1.18); opacity: 1; }
+        }
+        @keyframes ccBallBlast {
+          0%   { transform: scale(1);    opacity: 1; }
+          35%  { transform: scale(1.45); opacity: 1; filter: brightness(2); }
+          100% { transform: scale(2.2);  opacity: 0; filter: brightness(2.6); }
+        }
+        @keyframes ccFlash {
+          0%   { opacity: 0; transform: scale(.2); }
+          15%  { opacity: 1; }
+          100% { opacity: 0; transform: scale(1.7); }
+        }
+        @keyframes ccShock {
+          0%   { opacity: .95; transform: scale(.5); }
+          100% { opacity: 0;   transform: scale(11); }
+        }
+        @keyframes ccConfetti {
+          0%   { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+          100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.6); }
+        }
+        @keyframes ccReveal {
+          from { width: 0; height: 0; }
+          to   { width: 170vmax; height: 170vmax; }
+        }
+
+        @keyframes ccGateCardIn {
+          from { opacity: 0; transform: translateY(34px) scale(.95); filter: blur(10px); }
+          to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        }
+        @keyframes ccVisualWipe {
+          from { clip-path: inset(0 0 0 100% round 16px); }
+          to   { clip-path: inset(0 0 0 0 round 16px); }
+        }
+        @keyframes ccGateItemIn {
+          from { opacity: 0; transform: translateY(14px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes ccCardGlow {
+          0%, 100% { box-shadow: 0 24px 70px rgba(40, 60, 120, .16); }
+          50%      { box-shadow: 0 28px 84px rgba(23, 105, 232, .26); }
+        }
+        @keyframes ccDots {
+          from { background-position: 0 0; }
+          to   { background-position: 280px 280px; }
+        }
+        @keyframes ccPageGlow {
+          from { transform: translate(0, 0) scale(1); }
+          to   { transform: translate(-90px, 70px) scale(1.2); }
+        }
+
+        .cc-gate-overlay {
+          position: fixed;
+          inset: 0;
+          z-index: 100;
+          pointer-events: none;
+          overflow: hidden;
+          animation: ccGateHide 0s linear 5.7s forwards;
+        }
+
+        /* white screen: a zero-size "hole" whose huge white shadow fills the screen, then grows to open the page */
+        .cc-gate-curtain {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          width: 0;
+          height: 0;
+          transform: translate(-50%, -50%);
+          border-radius: 50%;
+          box-shadow: 0 0 0 160vmax #ffffff;
+          animation: ccReveal 1.05s cubic-bezier(.65, 0, .25, 1) 4.45s forwards;
+        }
+
+        /* lightning bolts from the 4 corners */
+        .cc-gate-bolts {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          overflow: visible;
+          filter: drop-shadow(0 0 6px rgba(23, 105, 232, .65));
+        }
+        .cc-gate-bolts path {
+          fill: none;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+          stroke-dasharray: 1;
+          stroke-dashoffset: 1;
+          opacity: 0;
+        }
+        .cc-bolt-glow { stroke: var(--c); stroke-width: 16; stroke-opacity: .32; }
+        .cc-bolt-mid  { stroke: var(--c); stroke-width: 6; }
+        .cc-bolt-core { stroke: #ffffff; stroke-width: 2.2; }
+        .cc-bolt-branch { stroke-width: 3; }
+
+        .cc-gate-bolts-hit .cc-bolt-glow { stroke-width: 24; }
+        .cc-gate-bolts-hit .cc-bolt-mid  { stroke-width: 9; }
+        .cc-gate-bolts-hit .cc-bolt-core { stroke-width: 3.4; }
+        .cc-gate-bolts-hit .cc-bolt-branch { stroke-width: 4.5; }
+
+        .cc-gate-bolts-in  path { animation: ccBoltIn 1s linear .3s backwards; }
+        .cc-gate-bolts-in  .cc-gate-bolt:nth-child(2) path { animation-delay: .36s; }
+        .cc-gate-bolts-in  .cc-gate-bolt:nth-child(3) path { animation-delay: .42s; }
+        .cc-gate-bolts-in  .cc-gate-bolt:nth-child(4) path { animation-delay: .48s; }
+
+        .cc-gate-bolts-hit path { animation: ccBoltHit .55s linear 4.2s backwards; }
+        .cc-gate-bolts-hit .cc-gate-bolt:nth-child(2) path { animation-delay: 4.22s; }
+        .cc-gate-bolts-hit .cc-gate-bolt:nth-child(3) path { animation-delay: 4.24s; }
+        .cc-gate-bolts-hit .cc-gate-bolt:nth-child(4) path { animation-delay: 4.26s; }
+
+        /* glowing charge that builds in each corner before a strike */
+        .cc-gate-corner {
+          position: absolute;
+          width: 280px;
+          height: 280px;
+          border-radius: 50%;
+          opacity: 0;
+          background: radial-gradient(circle, var(--c) 0%, transparent 65%);
+        }
+        .cc-gate-corner-0 { top: -140px;    left: -140px; }
+        .cc-gate-corner-1 { top: -140px;    right: -140px; }
+        .cc-gate-corner-2 { bottom: -140px; right: -140px; }
+        .cc-gate-corner-3 { bottom: -140px; left: -140px; }
+        .cc-gate-corner-in  { animation: ccCornerCharge .35s ease-in 0s backwards; }
+        .cc-gate-corner-hit { animation: ccCornerCharge .45s ease-in 3.75s backwards; }
+
+        /* ball is born with a ring pulse */
+        .cc-gate-born {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          width: 190px;
+          height: 190px;
+          margin: -95px 0 0 -95px;
+          border-radius: 50%;
+          border: 3px solid #1769e8;
+          opacity: 0;
+          animation: ccBorn .8s ease-out 1.15s forwards;
+        }
+
+        /* the ball */
+        .cc-gate-ball-wrap {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          width: 190px;
+          height: 190px;
+          margin: -95px 0 0 -95px;
+          animation:
+            ccBallIn .6s cubic-bezier(.2, .8, .3, 1) 1.1s backwards,
+            ccBallBlast .3s ease-out 4.35s forwards;
+        }
+        .cc-gate-shadow {
+          position: absolute;
+          left: 50%;
+          bottom: -28px;
+          width: 150px;
+          height: 22px;
+          margin-left: -75px;
+          border-radius: 50%;
+          background: radial-gradient(ellipse at center, rgba(10, 30, 70, .35), transparent 70%);
+          animation: ccShadowJump .66s linear 1.75s 3;
+        }
+        .cc-gate-jump {
+          position: absolute;
+          inset: 0;
+          transform-origin: 50% 100%;
+          animation: ccBallJump .66s linear 1.75s 3;
+        }
+        .cc-gate-aura {
+          position: absolute;
+          inset: -60px;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(70, 150, 255, .5) 0%, rgba(70, 150, 255, .18) 42%, transparent 68%);
+          animation: ccAura .6s ease-in-out 1.7s infinite alternate backwards;
+        }
+        .cc-gate-ball {
+          position: absolute;
+          inset: 0;
+          border-radius: 50%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 2px;
+          color: #fff;
+          background: radial-gradient(circle at 30% 26%, #9fd0ff 0%, #3a8bff 32%, #1262d8 62%, #0b3a85 100%);
+          box-shadow:
+            0 14px 40px rgba(23, 105, 232, .45),
+            inset -14px -18px 34px rgba(4, 20, 60, .45),
+            inset 10px 12px 24px rgba(255, 255, 255, .3);
+        }
+        .cc-gate-ball::before {
+          content: "";
+          position: absolute;
+          top: 9%;
+          left: 16%;
+          width: 40%;
+          height: 24%;
+          border-radius: 50%;
+          background: linear-gradient(rgba(255, 255, 255, .75), rgba(255, 255, 255, 0));
+          transform: rotate(-26deg);
+          filter: blur(1px);
+        }
+        .cc-gate-ball svg { width: 46px; height: 46px; margin-bottom: 4px; }
+        .cc-gate-ball strong {
+          font-size: 23px;
+          font-weight: 800;
+          line-height: 1.05;
+          letter-spacing: .01em;
+          text-shadow: 0 2px 8px rgba(5, 20, 60, .45);
+        }
+        .cc-gate-ball strong.cc-gate-accent { color: #ffd166; }
+
+        /* the blast */
+        .cc-gate-flash {
+          position: absolute;
+          inset: 0;
+          opacity: 0;
+          background: radial-gradient(circle at center, rgba(120, 180, 255, .75) 0%, rgba(120, 180, 255, .3) 25%, transparent 55%);
+          animation: ccFlash .7s ease-out 4.35s forwards;
+        }
+        .cc-gate-shock {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          width: 120px;
+          height: 120px;
+          margin: -60px 0 0 -60px;
+          border-radius: 50%;
+          border: 4px solid #ffb703;
+          box-shadow: 0 0 24px rgba(255, 183, 3, .6);
+          opacity: 0;
+          animation: ccShock .95s cubic-bezier(.1, .7, .3, 1) 4.35s forwards;
+        }
+        .cc-gate-shock-2 {
+          border-color: #1769e8;
+          box-shadow: 0 0 24px rgba(23, 105, 232, .55);
+          animation-delay: 4.47s;
+        }
+        .cc-gate-confetti span {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          width: 9px;
+          height: 15px;
+          margin: -7px 0 0 -4px;
+          border-radius: 2px;
+          opacity: 0;
+          background: #ffb703;
+          animation: ccConfetti 1.5s cubic-bezier(.12, .7, .3, 1) 4.35s forwards;
+        }
+        .cc-gate-confetti span:nth-child(3n) { width: 11px; height: 11px; border-radius: 50%; }
+        .cc-gate-confetti span:nth-child(5n+1) { background: #ffb703; }
+        .cc-gate-confetti span:nth-child(5n+2) { background: #1769e8; }
+        .cc-gate-confetti span:nth-child(5n+3) { background: #7db8ff; }
+        .cc-gate-confetti span:nth-child(5n+4) { background: #14b8a6; }
+        .cc-gate-confetti span:nth-child(5n)   { background: #ff6b9d; }
+
+        /* page background: soft moving dots + glow */
+        .cc-login-page::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          background-image: radial-gradient(rgba(23, 105, 232, .2) 1.6px, transparent 1.8px);
+          background-size: 28px 28px;
+          -webkit-mask-image: radial-gradient(ellipse at center, transparent 25%, #000 100%);
+          mask-image: radial-gradient(ellipse at center, transparent 25%, #000 100%);
+          animation: ccDots 40s linear infinite;
+        }
+        .cc-login-page::after {
+          content: "";
+          position: absolute;
+          top: -140px;
+          right: -120px;
+          width: 440px;
+          height: 440px;
+          border-radius: 50%;
+          pointer-events: none;
+          filter: blur(70px);
+          background: rgba(23, 105, 232, .24);
+          animation: ccPageGlow 15s ease-in-out infinite alternate;
+        }
+
+        /* login card, visual panel and form items appear as the page opens */
+        .cc-login-card {
+          position: relative;
+          animation:
+            ccGateCardIn 1.2s cubic-bezier(.2, .7, .2, 1) 4.85s backwards,
+            ccCardGlow 4s ease-in-out 6.2s infinite;
+        }
+        .cc-login-visual { animation: ccVisualWipe 1.1s cubic-bezier(.2, .7, .2, 1) 5.3s backwards; }
+
+        .cc-brand,
+        .cc-form-title,
+        .cc-field,
+        .cc-remember,
+        .cc-forgot-row,
+        .cc-login-submit,
+        .cc-social-row,
+        .cc-verified-note { animation: ccGateItemIn .7s ease backwards; }
+
+        .cc-brand         { animation-delay: 5.2s; }
+        .cc-form-title    { animation-delay: 5.3s; }
+        .cc-field:nth-child(1) { animation-delay: 5.4s; }
+        .cc-field:nth-child(2) { animation-delay: 5.52s; }
+        .cc-remember      { animation-delay: 5.64s; }
+        .cc-forgot-row    { animation-delay: 5.7s; }
+        .cc-login-submit  { animation-delay: 5.8s; }
+        .cc-social-row    { animation-delay: 5.92s; }
+        .cc-verified-note { animation-delay: 6.04s; }
+
+        @media (prefers-reduced-motion: reduce) {
+          .cc-gate-overlay { display: none; }
+          .cc-login-page::before,
+          .cc-login-page::after,
+          .cc-login-card,
+          .cc-login-visual,
+          .cc-brand,
+          .cc-form-title,
+          .cc-field,
+          .cc-remember,
+          .cc-forgot-row,
+          .cc-login-submit,
+          .cc-social-row,
+          .cc-verified-note { animation: none !important; }
+        }
+
         @media (max-width: 860px) {
           .cc-login-page { padding: 16px; }
           .cc-login-card { grid-template-columns: 1fr; padding: 10px; border-radius: 22px; }
@@ -608,6 +1084,51 @@ export default function AdminLogin() {
       `}</style>
 
       <main className="cc-login-page">
+        {/* Intro: white screen -> corner lightning creates the ball -> ball jumps -> lightning strikes -> blast -> page opens */}
+        <div className="cc-gate-overlay" aria-hidden="true">
+          <div className="cc-gate-curtain" />
+
+          {/* lightning from the 4 corners creates the ball */}
+          <GateLightning variant="in" />
+          <span className="cc-gate-born" />
+
+          <div className="cc-gate-ball-wrap">
+            <span className="cc-gate-shadow" />
+            <div className="cc-gate-jump">
+              <span className="cc-gate-aura" />
+              <div className="cc-gate-ball">
+                <CapIcon size={46} color="#fff" />
+                <strong>Campus</strong>
+                <strong className="cc-gate-accent">Connect</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* lightning from the 4 corners strikes the ball */}
+          <GateLightning variant="hit" />
+
+          {/* blast */}
+          <div className="cc-gate-flash" />
+          <span className="cc-gate-shock" />
+          <span className="cc-gate-shock cc-gate-shock-2" />
+          <div className="cc-gate-confetti">
+            {Array.from({ length: 28 }).map((_, i) => {
+              const angle = (i / 28) * Math.PI * 2;
+              const dist = 230 + (i % 5) * 75;
+              return (
+                <span
+                  key={i}
+                  style={{
+                    "--dx": `${Math.round(Math.cos(angle) * dist * 1.3)}px`,
+                    "--dy": `${Math.round(Math.sin(angle) * dist)}px`,
+                    "--rot": `${(i % 2 ? 1 : -1) * (220 + i * 17)}deg`,
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+
         <div className="cc-login-card">
           <section className="cc-login-form-panel">
             <div className="cc-brand">

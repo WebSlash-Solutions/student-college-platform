@@ -309,6 +309,52 @@ const ACTIVITY_ALL = (() => {
     ];
 })();
 const SEARCH_EXAMPLES = ["STU2025001", "Kumaraguru", "Sri Vidya", "Erode", "98765"];
+const APPLICATION_API = "http://localhost:8080/api/applications";
+
+// Keep the Applications page Record Created date identical to the
+// Registered On date shown for backend applications in StudentManagement.
+const getRegisteredOnDate = () =>
+    new Date().toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
+
+const mapBackendApplicationToRecord = (application) => {
+    const id = `APP-${application.id}`;
+    const rawStatus = String(application.status || "").trim().toUpperCase();
+    const isDuplicate = rawStatus === "DUPLICATE";
+
+    return {
+        kind: "student",
+        group: isDuplicate ? "duplicate" : "unique",
+        name: application.name || "—",
+        id,
+        applicationId: String(application.id),
+        phone: application.phone || "—",
+        email: application.email || "—",
+        aadhaar: "—",
+        city: application.city || "—",
+        match: isDuplicate ? "Phone / Email" : "No Match",
+        status: isDuplicate ? "Confirmed Duplicate" : "Unique",
+        prevStatus: rawStatus || "NEW",
+        date: getRegisteredOnDate(),
+        time: "",
+        created: getRegisteredOnDate(),
+        matched: getRegisteredOnDate(),
+        modified: getRegisteredOnDate(),
+        color: AVATARS[Number(application.id || 0) % AVATARS.length],
+        collegeType: "—",
+        viewedColleges: application.collegeName
+            ? [{ id: `COL-APP-${application.id}`, name: application.collegeName }]
+            : [],
+        college: application.collegeName || "—",
+        course: application.courseName || "—",
+        cutoff: application.cutoff ?? "—",
+        tenthMarks: application.tenthMarks ?? "—",
+        twelfthMarks: application.twelfthMarks ?? "—",
+    };
+};
 
 function useCountUp(target, duration = 900) {
     const [val, setVal] = useState(0);
@@ -989,6 +1035,75 @@ export default function DuplicateManagement() {
     const [uniqStudents, setUniqStudents] = useState(UNIQUE_STUDENTS);
     const [uniqColleges, setUniqColleges] = useState(UNIQUE_COLLEGES);
     const [activity, setActivity] = useState(ACTIVITY_ALL);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadBackendApplications = async () => {
+            try {
+                const response = await fetch(APPLICATION_API);
+
+                if (!response.ok) {
+                    throw new Error(`Failed to load applications: ${response.status}`);
+                }
+
+                const applications = await response.json();
+
+                if (cancelled || !Array.isArray(applications)) {
+                    return;
+                }
+
+                const backendRecords = applications
+                    .filter((application) => application && application.id != null)
+                    .map(mapBackendApplicationToRecord);
+
+                setDupStudents((current) => {
+                    const backendDuplicates = backendRecords.filter(
+                        (record) => record.group === "duplicate",
+                    );
+
+                    const existingBackendIds = new Set(
+                        current
+                            .filter((record) => String(record.id).startsWith("APP-"))
+                            .map((record) => String(record.id)),
+                    );
+
+                    return [
+                        ...current.filter(
+                            (record) => !String(record.id).startsWith("APP-"),
+                        ),
+                        ...backendDuplicates.filter(
+                            (record) => !existingBackendIds.has(record.id),
+                        ),
+                    ];
+                });
+
+                setUniqStudents((current) => {
+                    const backendUnique = backendRecords.filter(
+                        (record) => record.group === "unique",
+                    );
+
+                    return [
+                        ...current.filter(
+                            (record) => !String(record.id).startsWith("APP-"),
+                        ),
+                        ...backendUnique,
+                    ];
+                });
+            } catch (error) {
+                console.error(
+                    "Unable to load applications from backend:",
+                    error,
+                );
+            }
+        };
+
+        loadBackendApplications();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
     const [history, setHistory] = useState(TIMELINE);
     const [query, setQuery] = useState("");
     const [results, setResults] = useState(null);
