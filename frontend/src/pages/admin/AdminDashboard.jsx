@@ -676,6 +676,650 @@ const adminStyles = String.raw`
   }
 }
 
+/* ---------- Login intro: thunder from 4 corners -> ball -> circle loads -> thunder hits ball -> doors open ---------- */
+
+@keyframes gateOpenLeft {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-101%); }
+}
+
+@keyframes gateOpenRight {
+  from { transform: translateX(0); }
+  to   { transform: translateX(101%); }
+}
+
+@keyframes gateBoltIn {
+  0%    { stroke-dashoffset: 1; opacity: 0; }
+  5%    { opacity: 1; }
+  20%   { stroke-dashoffset: 0; opacity: 1; }
+  28%   { opacity: 0.25; }
+  34%   { opacity: 1; }
+  42%   { opacity: 0.15; }
+  50%   { stroke-dashoffset: 0; opacity: 0; }
+  50.1% { stroke-dashoffset: 1; opacity: 0; }
+  54%   { opacity: 1; }
+  62%   { stroke-dashoffset: 0; opacity: 1; }
+  70%   { opacity: 0.3; }
+  78%   { opacity: 1; }
+  100%  { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes gateBoltHit {
+  0%   { stroke-dashoffset: 1; opacity: 0; }
+  8%   { opacity: 1; }
+  25%  { stroke-dashoffset: 0; opacity: 1; }
+  40%  { opacity: 0.4; }
+  52%  { opacity: 1; }
+  68%  { opacity: 0.5; }
+  82%  { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes gateCornerCharge {
+  0%   { opacity: 0;    transform: scale(0.3); }
+  80%  { opacity: 0.85; transform: scale(1); }
+  100% { opacity: 0;    transform: scale(1.35); }
+}
+
+@keyframes gateBallIn {
+  0%   { transform: scale(0); }
+  60%  { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+@keyframes gateBorn {
+  0%   { opacity: 0.8; transform: scale(0.3); }
+  100% { opacity: 0;   transform: scale(2.4); }
+}
+
+@keyframes gateAura {
+  from { transform: scale(0.92); opacity: 0.6; }
+  to   { transform: scale(1.18); opacity: 1; }
+}
+
+@keyframes gateRingLoad {
+  from { stroke-dashoffset: 1; }
+  to   { stroke-dashoffset: 0; }
+}
+
+@keyframes gateBallHit {
+  0%   { transform: translate(0, 0) scale(1);        filter: brightness(1); }
+  15%  { transform: translate(-4px, 2px) scale(1.04); filter: brightness(2.6); }
+  30%  { transform: translate(4px, -3px) scale(1.06); filter: brightness(1.2); }
+  45%  { transform: translate(-3px, 3px) scale(1.05); filter: brightness(2.2); }
+  60%  { transform: translate(3px, -2px) scale(1.06); filter: brightness(1.3); }
+  80%  { transform: translate(-2px, 1px) scale(1.04); filter: brightness(2); }
+  100% { transform: translate(0, 0) scale(1.05);     filter: brightness(1.6); }
+}
+
+@keyframes gateBallOut {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+
+@keyframes gateHitFlash {
+  0%   { opacity: 0; transform: scale(0.3); }
+  15%  { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+
+@keyframes gateShock {
+  0%   { opacity: 0.9; transform: scale(0.5); }
+  100% { opacity: 0;   transform: scale(9); }
+}
+
+@keyframes gateTagFadeIn {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes gateTagFadeOut {
+  to { opacity: 0; }
+}
+
+@keyframes gateGlow {
+  0%   { opacity: 0; transform: translateX(-50%) scaleX(0.03); }
+  15%  { opacity: 1; }
+  100% { opacity: 0; transform: translateX(-50%) scaleX(1); }
+}
+
+@keyframes gateSheen {
+  from { transform: skewX(-14deg) translateX(0); }
+  to   { transform: skewX(-14deg) translateX(700%); }
+}
+
+@keyframes gateRise {
+  0%   { opacity: 0;   transform: translateY(0) scale(0.6); }
+  15%  { opacity: 0.9; }
+  100% { opacity: 0;   transform: translateY(-105vh) scale(1.2); }
+}
+
+@keyframes gateParticlesOut {
+  to { opacity: 0; }
+}
+
+@keyframes gateHide {
+  to { visibility: hidden; }
+}
+
+@keyframes gateDoorInLeft {
+  from { transform: translateX(-100%); box-shadow: none; }
+  to   { transform: translateX(0); box-shadow: 10px 0 40px rgba(5, 12, 24, 0.45); }
+}
+
+@keyframes gateDoorInRight {
+  from { transform: translateX(100%); box-shadow: none; }
+  to   { transform: translateX(0); box-shadow: -10px 0 40px rgba(5, 12, 24, 0.45); }
+}
+
+@keyframes gateParticlesIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes gateBallBlast {
+  0%   { transform: scale(1);   opacity: 1; filter: brightness(1.6); }
+  35%  { transform: scale(1.4); opacity: 1; filter: brightness(2.8); }
+  100% { transform: scale(2.2); opacity: 0; filter: brightness(3.2); }
+}
+
+@keyframes gateBurst {
+  0%   { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.6); }
+}
+
+@keyframes gateCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.95);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes gateItemIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes loginBlobA {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(90px, 70px) scale(1.15); }
+}
+
+@keyframes loginBlobB {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(-80px, -60px) scale(1.2); }
+}
+
+.gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* white screen the thunder first strikes on; the doors close in over it */
+.gate-white {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  animation: gateHide 0s linear 2.3s forwards;
+}
+
+/* light that pours through the gap while the doors open */
+.gate-glow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 90%;
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.03);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(150, 200, 255, 0.55) 35%,
+    transparent 70%
+  );
+}
+
+.gate-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.gate-door-left {
+  left: 0;
+  background:
+    radial-gradient(circle at 100% 50%, rgba(47, 128, 237, 0.45), transparent 55%),
+    linear-gradient(rgba(125, 184, 255, 0.05) 1px, transparent 1px) 0 0 / 52px 52px,
+    linear-gradient(90deg, rgba(125, 184, 255, 0.05) 1px, transparent 1px) 0 0 / 52px 52px,
+    linear-gradient(160deg, #1b3d6d 0%, #112746 55%, #0a182e 100%);
+  box-shadow: 10px 0 40px rgba(5, 12, 24, 0.45);
+  animation: gateDoorInLeft 1.2s cubic-bezier(0.2, 0.8, 0.3, 1) 1s backwards;
+}
+
+.gate-door-right {
+  right: 0;
+  background:
+    radial-gradient(circle at 0% 50%, rgba(47, 128, 237, 0.45), transparent 55%),
+    linear-gradient(rgba(125, 184, 255, 0.05) 1px, transparent 1px) 0 0 / 52px 52px,
+    linear-gradient(90deg, rgba(125, 184, 255, 0.05) 1px, transparent 1px) 0 0 / 52px 52px,
+    linear-gradient(200deg, #1b3d6d 0%, #112746 55%, #0a182e 100%);
+  box-shadow: -10px 0 40px rgba(5, 12, 24, 0.45);
+  animation: gateDoorInRight 1.2s cubic-bezier(0.2, 0.8, 0.3, 1) 1s backwards;
+}
+
+/* inner decorative frame on each door */
+.gate-door::before {
+  content: "";
+  position: absolute;
+  inset: 28px;
+  border: 1px solid rgba(125, 184, 255, 0.16);
+  border-radius: 20px;
+}
+
+/* glowing edge in the middle */
+.gate-door::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(160, 208, 255, 0.95) 50%,
+    transparent
+  );
+  box-shadow: 0 0 14px rgba(125, 184, 255, 0.7);
+}
+
+.gate-door-left::after  { right: 0; }
+.gate-door-right::after { left: 0; }
+
+/* door handles */
+.gate-handle {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 96px;
+  margin-top: -48px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #a9d2ff, #4e93e6);
+  box-shadow: 0 0 12px rgba(125, 184, 255, 0.5);
+}
+
+.gate-door-left .gate-handle  { right: 42px; }
+.gate-door-right .gate-handle { left: 42px; }
+
+/* light sweep across the closed doors */
+.gate-sheen {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: -30%;
+  width: 18%;
+  background: linear-gradient(
+    100deg,
+    transparent,
+    rgba(255, 255, 255, 0.16),
+    transparent
+  );
+  transform: skewX(-14deg);
+  animation: gateSheen 1.9s ease-in-out 1.5s forwards;
+}
+
+/* floating particles */
+.gate-particles {
+  position: absolute;
+  inset: 0;
+  animation: gateParticlesIn 0.6s ease 1.4s backwards;
+}
+
+.gate-particle {
+  position: absolute;
+  bottom: -20px;
+  left: var(--x);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  opacity: 0;
+  background: #9fd0ff;
+  box-shadow: 0 0 10px 2px rgba(125, 184, 255, 0.6);
+  animation: gateRise var(--t) ease-in var(--d) infinite;
+}
+
+/* thunder (lightning) from the 4 corners, natural electric colour */
+.gate-bolts {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 8px rgba(47, 128, 237, 0.9));
+}
+
+.gate-bolts path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+.bolt-glow   { stroke: #2f80ed; stroke-width: 16; stroke-opacity: 0.35; }
+.bolt-mid    { stroke: #4f9bff; stroke-width: 5; }
+.bolt-core   { stroke: #ffffff; stroke-width: 2.2; }
+.bolt-branch { stroke-width: 2.8; }
+
+.gate-bolts-hit .bolt-glow   { stroke-width: 24; }
+.gate-bolts-hit .bolt-mid    { stroke-width: 8; }
+.gate-bolts-hit .bolt-core   { stroke-width: 3.4; }
+.gate-bolts-hit .bolt-branch { stroke-width: 4.2; }
+
+/* second thunder strikes over the dark doors, so it is lighter */
+.gate-bolts-hit { filter: drop-shadow(0 0 8px rgba(170, 205, 255, 0.95)); }
+.gate-bolts-hit .bolt-glow { stroke: #9ec5ff; }
+.gate-bolts-hit .bolt-mid  { stroke: #cfe0ff; }
+
+.gate-bolts-in  path { animation: gateBoltIn 1s linear 0.3s backwards; }
+.gate-bolts-in  .gate-bolt:nth-child(2) path { animation-delay: 0.36s; }
+.gate-bolts-in  .gate-bolt:nth-child(3) path { animation-delay: 0.42s; }
+.gate-bolts-in  .gate-bolt:nth-child(4) path { animation-delay: 0.48s; }
+
+.gate-bolts-hit path { animation: gateBoltHit 0.55s linear 3.3s backwards; }
+.gate-bolts-hit .gate-bolt:nth-child(2) path { animation-delay: 3.32s; }
+.gate-bolts-hit .gate-bolt:nth-child(3) path { animation-delay: 3.34s; }
+.gate-bolts-hit .gate-bolt:nth-child(4) path { animation-delay: 3.36s; }
+
+/* glow that builds in each corner right before a strike */
+.gate-corner {
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, rgba(190, 215, 255, 0.9) 0%, transparent 65%);
+}
+
+.gate-corner-0 { top: -150px;    left: -150px; }
+.gate-corner-1 { top: -150px;    right: -150px; }
+.gate-corner-2 { bottom: -150px; right: -150px; }
+.gate-corner-3 { bottom: -150px; left: -150px; }
+
+.gate-corner-in  {
+  background: radial-gradient(circle, rgba(47, 128, 237, 0.85) 0%, transparent 65%);
+  animation: gateCornerCharge 0.35s ease-in 0s backwards;
+}
+.gate-corner-hit { animation: gateCornerCharge 0.45s ease-in 2.85s backwards; }
+
+/* the ball, with a circular loader around it */
+.gate-born {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 176px;
+  height: 176px;
+  margin: -88px 0 0 -88px;
+  border-radius: 50%;
+  border: 3px solid #7db8ff;
+  opacity: 0;
+  animation: gateBorn 0.8s ease-out 1s forwards;
+}
+
+.gate-ball-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 224px;
+  height: 224px;
+  margin: -112px 0 0 -112px;
+  animation: gateBallIn 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) 1s backwards;
+}
+
+.gate-aura {
+  position: absolute;
+  inset: -40px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(70, 150, 255, 0.5) 0%, rgba(70, 150, 255, 0.18) 42%, transparent 68%);
+  animation: gateAura 0.7s ease-in-out 1.4s infinite alternate backwards;
+}
+
+.gate-ball {
+  position: absolute;
+  inset: 24px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #ffffff;
+  background: radial-gradient(circle at 30% 26%, #7db8ff 0%, #2f80ed 34%, #174a98 68%, #0a1f45 100%);
+  box-shadow:
+    0 0 50px rgba(47, 128, 237, 0.75),
+    inset -14px -18px 32px rgba(3, 12, 36, 0.5),
+    inset 10px 12px 24px rgba(255, 255, 255, 0.28);
+  animation: gateBallHit 0.65s linear 3.42s forwards;
+}
+
+.gate-ball::before {
+  content: "";
+  position: absolute;
+  top: 9%;
+  left: 16%;
+  width: 40%;
+  height: 24%;
+  border-radius: 50%;
+  background: linear-gradient(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0));
+  transform: rotate(-26deg);
+  filter: blur(1px);
+}
+
+.gate-ball-icon {
+  font-size: 40px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.gate-ball strong {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 8px rgba(3, 12, 36, 0.5);
+}
+
+.gate-ball strong.gate-accent {
+  color: #9fd0ff;
+}
+
+.gate-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+.gate-ring circle {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.gate-ring-track {
+  stroke: rgba(125, 184, 255, 0.22);
+}
+
+.gate-ring-fill {
+  stroke: #a9d2ff;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 6px rgba(125, 184, 255, 0.95));
+  animation: gateRingLoad 1.3s linear 1.65s forwards;
+}
+
+.gate-ball-tag {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 134px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.7);
+  animation:
+    gateTagFadeIn 0.6s ease 1.3s backwards,
+    gateTagFadeOut 0.3s ease 3.5s forwards;
+}
+
+/* flash + shockwave when the thunder hits the ball */
+.gate-hit-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.95) 0%, rgba(160, 205, 255, 0.5) 28%, transparent 60%);
+}
+
+.gate-shock {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  border: 3px solid rgba(190, 220, 255, 0.95);
+  box-shadow: 0 0 22px rgba(160, 205, 255, 0.8);
+  opacity: 0;
+}
+
+/* drifting colour blobs behind the login card */
+.admin-login-page::before,
+.admin-login-page::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  width: 460px;
+  height: 460px;
+  border-radius: 50%;
+  filter: blur(70px);
+  pointer-events: none;
+}
+
+.admin-login-page::before {
+  top: -140px;
+  left: -120px;
+  background: rgba(47, 128, 237, 0.28);
+  animation: loginBlobA 14s ease-in-out infinite alternate;
+}
+
+.admin-login-page::after {
+  right: -140px;
+  bottom: -160px;
+  background: rgba(125, 184, 255, 0.4);
+  animation: loginBlobB 16s ease-in-out infinite alternate;
+}
+
+/* ---------- when the 2nd thunder strikes the ball: blast -> doors open -> login appears ---------- */
+.gate-burst span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 14px;
+  margin: -7px 0 0 -4px;
+  border-radius: 2px;
+  opacity: 0;
+  background: #ffffff;
+}
+
+.gate-burst span:nth-child(3n)   { width: 10px; height: 10px; border-radius: 50%; }
+.gate-burst span:nth-child(4n+1) { background: #9fd0ff; }
+.gate-burst span:nth-child(4n+2) { background: #ffd166; }
+.gate-burst span:nth-child(4n+3) { background: #2f80ed; }
+
+.admin-login-page.gate-opened .gate-ball-stage { animation: gateBallBlast 0.45s ease-out forwards; }
+.admin-login-page.gate-opened .gate-hit-flash { animation: gateHitFlash 0.6s ease-out forwards; }
+.admin-login-page.gate-opened .gate-shock { animation: gateShock 0.9s cubic-bezier(0.1, 0.7, 0.3, 1) 0.05s forwards; }
+.admin-login-page.gate-opened .gate-burst span { animation: gateBurst 1.1s cubic-bezier(0.12, 0.7, 0.3, 1) forwards; }
+.admin-login-page.gate-opened .gate-particles { animation: gateParticlesOut 0.6s ease 0.4s forwards; }
+.admin-login-page.gate-opened .gate-glow { animation: gateGlow 3.4s ease-in 0.45s forwards; }
+.admin-login-page.gate-opened .gate-door-left { animation: gateOpenLeft 3.4s cubic-bezier(0.7, 0, 0.2, 1) 0.45s forwards; }
+.admin-login-page.gate-opened .gate-door-right { animation: gateOpenRight 3.4s cubic-bezier(0.7, 0, 0.2, 1) 0.45s forwards; }
+
+/* login card + form items stay hidden until the ball blasts, then appear as the doors open */
+.admin-login-page {
+  animation: none;
+}
+
+.login-shell {
+  animation: none;
+}
+
+.admin-login-page:not(.gate-opened) .login-shell {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.admin-login-page.gate-opened .login-shell {
+  animation: gateCardIn 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) 1.7s backwards;
+}
+
+.admin-login-page.gate-opened .login-field,
+.admin-login-page.gate-opened .login-options,
+.admin-login-page.gate-opened .admin-login-button,
+.admin-login-page.gate-opened .login-social-text,
+.admin-login-page.gate-opened .login-social {
+  animation: gateItemIn 0.7s ease backwards;
+}
+
+.admin-login-page.gate-opened .login-field:nth-child(1) { animation-delay: 2.75s; }
+.admin-login-page.gate-opened .login-field:nth-child(2) { animation-delay: 2.87s; }
+.admin-login-page.gate-opened .login-options            { animation-delay: 2.99s; }
+.admin-login-page.gate-opened .admin-login-button       { animation-delay: 3.11s; }
+.admin-login-page.gate-opened .login-social-text        { animation-delay: 3.23s; }
+.admin-login-page.gate-opened .login-social             { animation-delay: 3.35s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-overlay {
+    display: none;
+  }
+
+  .admin-login-page::before,
+  .admin-login-page::after,
+  .login-shell,
+  .login-field,
+  .login-options,
+  .admin-login-button,
+  .login-social-text,
+  .login-social {
+    animation: none !important;
+  }
+}
+
 .admin-sidebar {
   width: 236px;
   min-height: 100vh;
@@ -2678,7 +3322,111 @@ const SOCIAL_PROVIDERS = {
   apple: "Apple",
 };
 
+// Jagged lightning path between two points (deterministic, so it never changes between renders).
+function boltPoints(x0, y0, x1, y1, seed, segments, amp) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  let r = seed * 9301 + 49297;
+  const rnd = () => {
+    r = (r * 9301 + 49297) % 233280;
+    return r / 233280;
+  };
+
+  const pts = [[x0, y0]];
+  for (let i = 1; i < segments; i += 1) {
+    const t = i / segments;
+    const off = (rnd() - 0.5) * 2 * amp * (1 - t * 0.55);
+    pts.push([x0 + dx * t + nx * off, y0 + dy * t + ny * off]);
+  }
+  pts.push([x1, y1]);
+  return pts;
+}
+
+const boltPath = (pts) =>
+  "M" + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" L");
+
+// Thunder from each of the 4 screen corners to the centre.
+// variant "in": creates the ball. variant "hit": strikes the ball (stops at its ring).
+function GateThunder({ variant }) {
+  const w = typeof window !== "undefined" ? window.innerWidth : 1280;
+  const h = typeof window !== "undefined" ? window.innerHeight : 720;
+  const cx = w / 2;
+  const cy = h / 2;
+  const stop = variant === "hit" ? 100 : 0;
+  const corners = [
+    [0, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+  ];
+
+  return (
+    <>
+      {corners.map((_, i) => (
+        <span
+          key={`corner-${i}`}
+          className={`gate-corner gate-corner-${i} gate-corner-${variant}`}
+        />
+      ))}
+
+      <svg
+        className={`gate-bolts gate-bolts-${variant}`}
+        viewBox={`0 0 ${w} ${h}`}
+        preserveAspectRatio="none"
+      >
+        {corners.map(([x0, y0], i) => {
+          const len = Math.hypot(cx - x0, cy - y0) || 1;
+          const x1 = cx - ((cx - x0) / len) * stop;
+          const y1 = cy - ((cy - y0) / len) * stop;
+
+          const pts = boltPoints(x0, y0, x1, y1, i + (variant === "hit" ? 7 : 3), 10, 44);
+          const main = boltPath(pts);
+
+          // a small fork branching off the main bolt
+          const [bx, by] = pts[4];
+          const ang = Math.atan2(y1 - y0, x1 - x0) + (i % 2 ? 0.6 : -0.6);
+          const fork = boltPath(
+            boltPoints(bx, by, bx + Math.cos(ang) * len * 0.22, by + Math.sin(ang) * len * 0.22, i + 11, 4, 16)
+          );
+
+          return (
+            <g key={i} className="gate-bolt">
+              <path className="bolt-glow" d={main} pathLength="1" />
+              <path className="bolt-mid" d={main} pathLength="1" />
+              <path className="bolt-mid bolt-branch" d={fork} pathLength="1" />
+              <path className="bolt-core" d={main} pathLength="1" />
+            </g>
+          );
+        })}
+      </svg>
+    </>
+  );
+}
+
 function AdminLogin({ onLogin }) {
+  // intro: the 2nd thunder strikes the ball -> ball blasts -> doors open -> login appears
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [gateOpened, setGateOpened] = useState(prefersReducedMotion);
+  const [gateDone, setGateDone] = useState(prefersReducedMotion);
+
+  useEffect(() => {
+    if (gateOpened) return undefined;
+    const timer = setTimeout(() => setGateOpened(true), 3800);
+    return () => clearTimeout(timer);
+  }, [gateOpened]);
+
+  useEffect(() => {
+    if (!gateOpened) return undefined;
+    const timer = setTimeout(() => setGateDone(true), 4000);
+    return () => clearTimeout(timer);
+  }, [gateOpened]);
+
   const [socialLoading, setSocialLoading] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -2719,7 +3467,79 @@ function AdminLogin({ onLogin }) {
   };
 
   return (
-    <div className="admin-login-page">
+    <div className={`admin-login-page${gateOpened ? " gate-opened" : ""}`}>
+      {/* Intro: white screen -> thunder from 4 corners -> ball + doors -> circle loads -> thunder strikes ball -> blast -> doors open */}
+      {!gateDone && (
+      <div className="gate-overlay" aria-hidden="true">
+        <div className="gate-white" />
+        <div className="gate-glow" />
+
+        <div className="gate-door gate-door-left">
+          <span className="gate-handle" />
+        </div>
+        <div className="gate-door gate-door-right">
+          <span className="gate-handle" />
+        </div>
+
+        <div className="gate-sheen" />
+
+        <div className="gate-particles">
+          {Array.from({ length: 18 }).map((_, i) => (
+            <span
+              key={i}
+              className="gate-particle"
+              style={{
+                "--x": `${(i * 37 + 7) % 100}%`,
+                "--s": `${3 + (i % 4) * 2}px`,
+                "--t": `${3.2 + (i % 5) * 0.7}s`,
+                "--d": `${(i % 7) * 0.35}s`,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* 1. thunder from the 4 corners creates the ball */}
+        <GateThunder variant="in" />
+        <span className="gate-born" />
+
+        {/* 2. the ball, with a circle that loads around it */}
+        <div className="gate-ball-stage">
+          <span className="gate-aura" />
+          <svg className="gate-ring" viewBox="0 0 224 224">
+            <circle className="gate-ring-track" cx="112" cy="112" r="106" />
+            <circle className="gate-ring-fill" cx="112" cy="112" r="106" pathLength="1" />
+          </svg>
+          <div className="gate-ball">
+            <span className="gate-ball-icon">🎓</span>
+            <strong>Student</strong>
+            <strong className="gate-accent">College</strong>
+          </div>
+        </div>
+        <div className="gate-ball-tag">Secure Admin Portal</div>
+
+        {/* 3. thunder strikes the ball again -> ball blasts -> doors open */}
+        <GateThunder variant="hit" />
+        <div className="gate-hit-flash" />
+        <span className="gate-shock" />
+        <div className="gate-burst">
+          {Array.from({ length: 26 }).map((_, i) => {
+            const angle = (i / 26) * Math.PI * 2;
+            const dist = 200 + (i % 5) * 70;
+            return (
+              <span
+                key={i}
+                style={{
+                  "--dx": `${Math.round(Math.cos(angle) * dist * 1.25)}px`,
+                  "--dy": `${Math.round(Math.sin(angle) * dist)}px`,
+                  "--rot": `${(i % 2 ? 1 : -1) * (220 + i * 17)}deg`,
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+      )}
+
       <div className="login-shell">
         {}
         <div className="login-rail">
@@ -3695,7 +4515,29 @@ function DashboardHome() {
     date: student.registered || "—",
   }));
 
+  // Show real student records in Recent Activity. Keep the existing
+  // college-related activity entries unchanged.
+  const studentActivities = [...dashboardStudents]
+    .slice(0, 10)
+    .map((student) => {
+      const status = String(student.status || "").toLowerCase();
+      const action =
+        status === "pending"
+          ? "submitted a new application"
+          : status === "blocked"
+            ? "application was rejected / blocked"
+            : "application was approved";
+
+      return {
+        icon: status === "pending" ? "♙" : status === "blocked" ? "×" : "✓",
+        title: `${student.name || "Student"} ${action}`,
+        time: student.registered || "Date unavailable",
+        type: status === "pending" ? "purple" : status === "blocked" ? "red" : "green",
+      };
+    });
+
   const activities = [
+    ...studentActivities,
     {
       icon: "✓",
       title: "ABC Engineering College approved",
@@ -3703,28 +4545,10 @@ function DashboardHome() {
       type: "green",
     },
     {
-      icon: "₹",
-      title: "PSG College purchased a student lead",
-      time: "25 minutes ago",
-      type: "blue",
-    },
-    {
-      icon: "♙",
-      title: "New student STU10928 registered",
-      time: "40 minutes ago",
-      type: "purple",
-    },
-    {
       icon: "✓",
       title: "College verification completed",
       time: "1 hour ago",
       type: "orange",
-    },
-    {
-      icon: "₹",
-      title: "Payment of ₹100 completed",
-      time: "2 hours ago",
-      type: "red",
     },
     {
       icon: "✓",
@@ -3739,22 +4563,10 @@ function DashboardHome() {
       type: "purple",
     },
     {
-      icon: "♙",
-      title: "Student profile updated successfully by Admin",
-      time: "5 hours ago",
-      type: "blue",
-    },
-    {
       icon: "✓",
       title: "College account activated by Admin",
       time: "6 hours ago",
       type: "green",
-    },
-    {
-      icon: "₹",
-      title: "Payment of ₹100 completed",
-      time: "7 hours ago",
-      type: "red",
     },
   ];
 

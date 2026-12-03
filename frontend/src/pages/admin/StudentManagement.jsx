@@ -315,7 +315,20 @@ const addAcademicDetails = (student, index) => {
 
 studentsData.forEach(addAcademicDetails);
 const APPLICATIONS_KEY = "scp_applications";
+const STUDENTS_STORAGE_KEY = "scp_admin_students";
 const APPLICATION_API = "http://localhost:8080/api/applications";
+
+const readSavedStudentRecords = () => {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(STUDENTS_STORAGE_KEY) || "null",
+    );
+    return Array.isArray(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+};
+
 const readSubmittedApplications = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(APPLICATIONS_KEY) || "[]");
@@ -359,7 +372,12 @@ const mapBackendApplicationToStudent = (application) => {
   return {
     id: `APP-${applicationId}`,
     applicationId,
-    name: application.name || "—",
+    name:
+      application.name ||
+      application.studentName ||
+      application.student_name ||
+      application.fullName ||
+      "—",
     email: application.email || "—",
     phone: application.phone
       ? String(application.phone).startsWith("+91")
@@ -419,55 +437,26 @@ const mergeBackendApplications = (currentStudents, applications) => {
     if (!application || application.id == null || !application.email) return;
 
     const applicationId = String(application.id);
-    const email = String(application.email).trim().toLowerCase();
+
+    // Match only by backend application ID.
+    // Do not match by email, because multiple applications from the same
+    // student/email must remain as separate records in Student Management.
     const existingIndex = nextStudents.findIndex(
-      (student) =>
-        String(student.applicationId || "") === applicationId ||
-        String(student.email || "")
-          .trim()
-          .toLowerCase() === email,
+      (student) => String(student.applicationId || "") === applicationId,
     );
 
     if (existingIndex >= 0) {
       const existing = nextStudents[existingIndex];
-      const existingApplications = existing.applicationList || [];
-
-      const applicationAlreadyExists = existingApplications.some(
-        (item) => String(item.applicationId || "") === applicationId,
-      );
-
-      if (applicationAlreadyExists) {
-        nextStudents[existingIndex] = {
-          ...existing,
-          applicationId,
-          name: application.name || existing.name,
-          phone: application.phone || existing.phone,
-          email: application.email || existing.email,
-          dob: application.dob || existing.dob,
-          gender: application.gender || existing.gender,
-          college: application.collegeName || existing.college,
-          course: application.courseName || existing.course,
-          city: application.city || existing.city,
-          status: getApplicationStudentStatus(application.status),
-          applicationList: existingApplications.map((item) =>
-            String(item.applicationId || "") === applicationId
-              ? {
-                  ...item,
-                  college: application.collegeName || item.college,
-                  course: application.courseName || item.course,
-                  status: getApplicationListStatus(application.status),
-                }
-              : item,
-          ),
-          cutoff: application.cutoff ?? existing.cutoff,
-        };
-        return;
-      }
 
       nextStudents[existingIndex] = {
         ...existing,
         applicationId,
-        name: application.name || existing.name,
+        name:
+          application.name ||
+          application.studentName ||
+          application.student_name ||
+          application.fullName ||
+          existing.name,
         phone: application.phone || existing.phone,
         email: application.email || existing.email,
         dob: application.dob || existing.dob,
@@ -476,21 +465,23 @@ const mergeBackendApplications = (currentStudents, applications) => {
         course: application.courseName || existing.course,
         city: application.city || existing.city,
         status: getApplicationStudentStatus(application.status),
-        applications: (Number(existing.applications) || 0) + 1,
+        applications: 1,
         applicationList: [
-          ...existingApplications,
           {
             college: application.collegeName || "—",
             course: application.courseName || "—",
             status: getApplicationListStatus(application.status),
             applicationId,
+            appliedOn: application.appliedOn || "",
           },
         ],
         cutoff: application.cutoff ?? existing.cutoff,
       };
+
       return;
     }
 
+    // Every backend application gets its own student row.
     nextStudents.unshift(mapBackendApplicationToStudent(application));
   });
 
@@ -633,7 +624,10 @@ const mergeSubmittedApplications = (currentStudents, submittedApplications) => {
 };
 
 export const getInitialStudentRecords = () =>
-  mergeSubmittedApplications(studentsData, readSubmittedApplications());
+  mergeSubmittedApplications(
+    readSavedStudentRecords() || studentsData,
+    readSubmittedApplications(),
+  );
 
 export const mergeStudentRecordsWithBackendApplications = mergeBackendApplications;
 
@@ -670,12 +664,16 @@ const statusClass = (status) =>
   })[status] || "";
 
 function StudentManagementContent({ topSearch = "" }) {
-  const [students, setStudents] = useState(() =>
-    mergeSubmittedApplications(studentsData, readSubmittedApplications()),
-  );
+  // Restore the last saved student snapshot before rendering. This prevents
+  // the initial static seed data from overwriting edits after a restart.
+  const [students, setStudents] = useState(() => getInitialStudentRecords());
 
   useEffect(() => {
-    localStorage.setItem("scp_admin_students", JSON.stringify(students));
+    try {
+      localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify(students));
+    } catch (error) {
+      console.error("Unable to persist student records:", error);
+    }
     window.dispatchEvent(
       new CustomEvent("scp:students-updated", { detail: students }),
     );
@@ -843,7 +841,12 @@ function StudentManagementContent({ topSearch = "" }) {
     );
   };
   const decideRequest = async (student, decision) => {
-    const applicationId = student.applicationId;
+    // Prefer the student's primary backend application ID; submitted records
+    // may keep the ID only inside applicationList.
+    const applicationId =
+      student.applicationId ||
+      (student.applicationList || []).find((item) => item.applicationId)
+        ?.applicationId;
 
     if (!applicationId) {
       // Keep the existing local/demo student behaviour for older localStorage entries.
@@ -863,6 +866,11 @@ function StudentManagementContent({ topSearch = "" }) {
             : s,
         ),
       );
+      if (decision === "accept") {
+        setTab("accepted");
+        setSelectedId(null);
+        setCurrentPage(1);
+      }
       return;
     }
 
@@ -896,6 +904,11 @@ function StudentManagementContent({ topSearch = "" }) {
             : s,
         ),
       );
+      if (decision === "accept") {
+        setTab("accepted");
+        setSelectedId(null);
+        setCurrentPage(1);
+      }
     } catch (error) {
       console.error("Unable to update application status:", error);
       window.alert(
@@ -2031,10 +2044,14 @@ function StudentManagementContent({ topSearch = "" }) {
                               ? "activate"
                               : "block"
                           }`}
-                          onClick={() => toggleBlock(selectedStudent)}
+                          onClick={() =>
+                            selectedStudent.status === "Blocked"
+                              ? decideRequest(selectedStudent, "accept")
+                              : toggleBlock(selectedStudent)
+                          }
                         >
                           {selectedStudent.status === "Blocked"
-                            ? "✔ Activate Student"
+                            ? "✔ Accept Student"
                             : "⊘ Block Student"}
                         </button>
                       )}

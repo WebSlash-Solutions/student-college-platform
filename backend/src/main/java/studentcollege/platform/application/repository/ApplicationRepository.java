@@ -10,4 +10,8 @@ public interface ApplicationRepository
         extends JpaRepository<Application, Long> {
 
     List<Application> findByStatus(String status);
+
+    boolean existsByPhone(String phone);
+
+    boolean existsByEmail(String email);
 }

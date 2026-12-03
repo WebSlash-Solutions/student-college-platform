@@ -1,5 +1,6 @@
 package studentcollege.platform.application.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -41,6 +42,10 @@ public class Application {
     private String collegeName;
     private String city;
     private String courseName;
+
+    // Separate database column used by the admin applications table
+    @Column(name = "course_interested")
+    private String courseInterested;
 
     // Application Status
     private String status;
@@ -246,6 +251,15 @@ public class Application {
 
     public void setCourseName(String courseName) {
         this.courseName = courseName;
+    }
+
+    // Course Interested (maps to the course_interested MySQL column)
+    public String getCourseInterested() {
+        return courseInterested;
+    }
+
+    public void setCourseInterested(String courseInterested) {
+        this.courseInterested = courseInterested;
     }
 
     // Status
