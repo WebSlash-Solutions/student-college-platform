@@ -163,7 +163,7 @@ const COIM_DIRECTORY = {
         "Sri Guru Institute of Technology", "Park Maritime Academy", "Ambal Professional Group of Institutions",
     ],
     "Arts & Science College": [
-        "PSG College of Arts and Science", "PSGR Krishnammal College for Women", "Sri Krishna Arts and Science College", "Sri Krishna Adithya College of Arts and Science",
+        "PSG College of Arts and Science", "PSGR Krishnammal College for Women", "Sri Krishna Arts and Science College", "Adithya College of Arts and Science",
         "Kathir College of Arts and Science", "KG College of Arts and Science", "KPR College of Arts, Science and Research", "Hindusthan College of Arts and Science",
         "Dr. N.G.P. Arts and Science College", "Dr. SNS Rajalakshmi College of Arts and Science", "Government Arts College", "Nirmala College for Women",
         "Kongunadu Arts and Science College", "Kovai Kalaimagal College of Arts and Science", "Kumaraguru College of Liberal Arts and Science", "CBM College",
@@ -310,6 +310,33 @@ const ACTIVITY_ALL = (() => {
 })();
 const SEARCH_EXAMPLES = ["STU2025001", "Kumaraguru", "Sri Vidya", "Erode", "98765"];
 const APPLICATION_API = "http://localhost:8080/api/applications";
+const APPLICATION_RECORDS_STORAGE_KEY = "scp_admin_application_records";
+
+// Restore the existing seeded records plus records received from the backend.
+const loadSavedApplicationRecords = () => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(APPLICATION_RECORDS_STORAGE_KEY) || "null");
+        const mergeById = (seed, stored) => {
+            const records = [...seed];
+            const known = new Set(records.map((record) => String(record.applicationId || record.id)));
+            (Array.isArray(stored) ? stored : []).forEach((record) => {
+                const key = String(record?.applicationId || record?.id || "");
+                if (key && !known.has(key)) {
+                    records.push(record);
+                    known.add(key);
+                }
+            });
+            return records;
+        };
+        return {
+            students: mergeById(UNIQUE_STUDENTS, saved?.students),
+            colleges: mergeById(UNIQUE_COLLEGES, saved?.colleges),
+        };
+    } catch (error) {
+        console.error("Unable to restore application records:", error);
+        return { students: UNIQUE_STUDENTS, colleges: UNIQUE_COLLEGES };
+    }
+};
 
 // Keep the Applications page Record Created date identical to the
 // Registered On date shown for backend applications in StudentManagement.
@@ -320,36 +347,78 @@ const getRegisteredOnDate = () =>
         year: "numeric",
     });
 
-const mapBackendApplicationToRecord = (application) => {
-    const id = `APP-${application.id}`;
-    const rawStatus = String(application.status || "").trim().toUpperCase();
-    const isDuplicate = rawStatus === "DUPLICATE";
+const normalizeStudentPhone = (value) =>
+    String(value || "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+
+const normalizeStudentEmail = (value) =>
+    String(value || "").trim().toLowerCase();
+
+const classifyBackendApplications = (applications, existingStudents = []) => {
+    // Existing records are kept and used as the comparison base, so a newly
+    // fetched application matching an old record is classified as Duplicate.
+    const seenPhones = new Set(
+        existingStudents.map((record) => normalizeStudentPhone(record.phone)).filter(Boolean)
+    );
+    const seenEmails = new Set(
+        existingStudents.map((record) => normalizeStudentEmail(record.email)).filter(Boolean)
+    );
+
+    // API order is retained: the first new occurrence stays Unique unless it
+    // matches an existing record; later records sharing phone/email are Duplicate.
+    return applications.map((application) => {
+        const phone = normalizeStudentPhone(application.phone || application.phoneNumber);
+        const email = normalizeStudentEmail(application.email);
+
+        const phoneMatched = Boolean(phone) && seenPhones.has(phone);
+        const emailMatched = Boolean(email) && seenEmails.has(email);
+
+        const backendStatus = String(application.status || "").trim().toUpperCase();
+        const isDuplicate =
+            backendStatus === "DUPLICATE" || phoneMatched || emailMatched;
+
+        if (phone) seenPhones.add(phone);
+        if (email) seenEmails.add(email);
+
+        const match = [
+            phoneMatched ? "Phone" : "",
+            emailMatched ? "Email" : "",
+        ].filter(Boolean).join(" + ");
+
+        return mapBackendApplicationToRecord(application, {
+            isDuplicate,
+            match: match || (backendStatus === "DUPLICATE" ? "Phone / Email" : "No Match"),
+        });
+    });
+};
+
+const mapBackendApplicationToRecord = (application, duplicateInfo = {}) => {
+    const isDuplicate = Boolean(duplicateInfo.isDuplicate);
 
     return {
         kind: "student",
         group: isDuplicate ? "duplicate" : "unique",
-        name: application.name || "—",
-        id,
+        name: application.name || application.fullName || "—",
+        id: `APP-${application.id}`,
         applicationId: String(application.id),
-        phone: application.phone || "—",
+        phone: application.phone || application.phoneNumber || "—",
         email: application.email || "—",
         aadhaar: "—",
-        city: application.city || "—",
-        match: isDuplicate ? "Phone / Email" : "No Match",
+        city: application.city || application.district || "—",
+        match: duplicateInfo.match || (isDuplicate ? "Phone / Email" : "No Match"),
         status: isDuplicate ? "Confirmed Duplicate" : "Unique",
-        prevStatus: rawStatus || "NEW",
-        date: getRegisteredOnDate(),
+        prevStatus: String(application.status || "NEW").trim().toUpperCase(),
+        date: application.createdAt || application.registeredOn || getRegisteredOnDate(),
         time: "",
-        created: getRegisteredOnDate(),
-        matched: getRegisteredOnDate(),
-        modified: getRegisteredOnDate(),
+        created: application.createdAt || application.registeredOn || getRegisteredOnDate(),
+        matched: application.createdAt || application.registeredOn || getRegisteredOnDate(),
+        modified: application.updatedAt || application.createdAt || getRegisteredOnDate(),
         color: AVATARS[Number(application.id || 0) % AVATARS.length],
         collegeType: "—",
         viewedColleges: application.collegeName
             ? [{ id: `COL-APP-${application.id}`, name: application.collegeName }]
             : [],
         college: application.collegeName || "—",
-        course: application.courseName || "—",
+        course: application.courseName || application.courseInterested || "—",
         cutoff: application.cutoff ?? "—",
         tenthMarks: application.tenthMarks ?? "—",
         twelfthMarks: application.twelfthMarks ?? "—",
@@ -795,6 +864,8 @@ const LOGIN_COLLEGES = [
     { id: "COL2025008", name: "PSG Institute of Management", type: "Management (MBA) College", city: "Chennai", userId: "psg.mba@campus", password: "Pim@5530#Mb" },
     { id: "COL2025009", name: "KMCH College of Nursing", type: "Nursing College", city: "Coimbatore", userId: "kmch.nursing@campus", password: "Kmc@8416#Ns" },
     { id: "COL2025010", name: "Sri Krishna College of Engineering and Technology", type: "Engineering College", city: "Erode", userId: "skcet.admin@campus", password: "Skc@2749#En" },
+    { id: "COL2025011", name: "Adithya College of Arts and Science", type: "Arts & Science College", city: "Coimbatore", userId: "adithya.arts@campus", password: "Adi@4826#As" },
+    { id: "COL2025012", name: "Nandha Engineering College", type: "Engineering College", city: "Coimbatore", userId: "nandha.engg@campus", password: "Nan@7391#En" },
 ];
 const LOGIN_COLORS = ["#c5d8f9", "#f9c5d1", "#c5f9e0", "#f9d9c5", "#e0d4fb"];
 const LOGIN_PAGE = 5;
@@ -814,7 +885,12 @@ function CollegeLogins({ onCopy, onToast }) {
                 if (Array.isArray(parsed)) {
                     const merged = [...parsed];
                     LOGIN_COLLEGES.forEach((college) => {
-                        if (!merged.some((item) => item.id === college.id || item.userId === college.userId)) {
+                        const existingIndex = merged.findIndex(
+                            (item) => item.id === college.id || item.userId === college.userId
+                        );
+                        if (existingIndex >= 0) {
+                            merged[existingIndex] = { ...merged[existingIndex], ...college };
+                        } else {
                             merged.push(college);
                         }
                     });
@@ -1030,78 +1106,119 @@ export default function DuplicateManagement() {
     const [menuOpen, setMenuOpen] = useState(false);
     const [tab, setTab] = useState("students");
     const [uniqueKind, setUniqueKind] = useState("student");
+    // Keep the page's existing sample/old records visible while backend data loads.
     const [dupStudents, setDupStudents] = useState(DUP_STUDENTS);
     const [dupColleges, setDupColleges] = useState(DUP_COLLEGES);
-    const [uniqStudents, setUniqStudents] = useState(UNIQUE_STUDENTS);
-    const [uniqColleges, setUniqColleges] = useState(UNIQUE_COLLEGES);
+    const [uniqStudents, setUniqStudents] = useState(() => loadSavedApplicationRecords().students);
+    const [uniqColleges, setUniqColleges] = useState(() => loadSavedApplicationRecords().colleges);
     const [activity, setActivity] = useState(ACTIVITY_ALL);
+
+    useEffect(() => {
+        const records = { students: uniqStudents, colleges: uniqColleges };
+        try {
+            localStorage.setItem(APPLICATION_RECORDS_STORAGE_KEY, JSON.stringify(records));
+            window.dispatchEvent(new CustomEvent("scp:applications-updated", { detail: records }));
+        } catch (error) {
+            console.error("Unable to save application records:", error);
+        }
+    }, [uniqStudents, uniqColleges]);
 
     useEffect(() => {
         let cancelled = false;
 
         const loadBackendApplications = async () => {
             try {
-                const response = await fetch(APPLICATION_API);
+                const response = await fetch(APPLICATION_API, {
+                    method: "GET",
+                    headers: { Accept: "application/json" },
+                    cache: "no-store",
+                });
 
                 if (!response.ok) {
                     throw new Error(`Failed to load applications: ${response.status}`);
                 }
 
-                const applications = await response.json();
+                const payload = await response.json();
+                const applications = Array.isArray(payload)
+                    ? payload
+                    : Array.isArray(payload?.data)
+                        ? payload.data
+                        : Array.isArray(payload?.applications)
+                            ? payload.applications
+                            : [];
 
-                if (cancelled || !Array.isArray(applications)) {
-                    return;
-                }
+                if (cancelled) return;
 
-                const backendRecords = applications
-                    .filter((application) => application && application.id != null)
-                    .map(mapBackendApplicationToRecord);
+                const validApplications = applications
+                    .filter((application) => application && application.id != null);
 
-                setDupStudents((current) => {
-                    const backendDuplicates = backendRecords.filter(
-                        (record) => record.group === "duplicate",
-                    );
-
-                    const existingBackendIds = new Set(
-                        current
-                            .filter((record) => String(record.id).startsWith("APP-"))
-                            .map((record) => String(record.id)),
-                    );
-
-                    return [
-                        ...current.filter(
-                            (record) => !String(record.id).startsWith("APP-"),
-                        ),
-                        ...backendDuplicates.filter(
-                            (record) => !existingBackendIds.has(record.id),
-                        ),
-                    ];
-                });
-
-                setUniqStudents((current) => {
-                    const backendUnique = backendRecords.filter(
-                        (record) => record.group === "unique",
-                    );
-
-                    return [
-                        ...current.filter(
-                            (record) => !String(record.id).startsWith("APP-"),
-                        ),
-                        ...backendUnique,
-                    ];
-                });
-            } catch (error) {
-                console.error(
-                    "Unable to load applications from backend:",
-                    error,
+                const savedRecords = loadSavedApplicationRecords();
+                const existingStudents = [...DUP_STUDENTS, ...savedRecords.students];
+                const backendRecords = classifyBackendApplications(
+                    validApplications,
+                    existingStudents
                 );
+
+                // Keep all old records and append only genuinely new backend IDs.
+                // Re-fetching will not create another copy of an APP record.
+                const existingIds = new Set(
+                    [...DUP_STUDENTS, ...savedRecords.students].map((record) => String(record.applicationId || record.id))
+                );
+                const newRecords = backendRecords.filter((record) =>
+                    !existingIds.has(String(record.applicationId || record.id))
+                );
+                const backendDuplicates = newRecords.filter(
+                    (record) => record.group === "duplicate"
+                );
+                const backendUnique = newRecords.filter(
+                    (record) => record.group === "unique"
+                );
+
+                setDupStudents((previous) => {
+                    const known = new Set(previous.map((record) => String(record.applicationId || record.id)));
+                    return [...previous, ...backendDuplicates.filter((record) => !known.has(String(record.applicationId || record.id)))];
+                });
+                setUniqStudents((previous) => {
+                    const known = new Set(previous.map((record) => String(record.applicationId || record.id)));
+                    return [...previous, ...backendUnique.filter((record) => !known.has(String(record.applicationId || record.id)))];
+                });
+
+                const collegeNames = new Set(savedRecords.colleges.map((record) => String(record.name || "").trim().toLowerCase()));
+                const newColleges = validApplications
+                    .map((application) => {
+                        const name = String(application.collegeName || "").trim();
+                        const key = name.toLowerCase();
+                        if (!name || collegeNames.has(key)) return null;
+                        collegeNames.add(key);
+                        const safeId = slugify(name).slice(0, 24) || String(application.id);
+                        const created = application.createdAt || application.registeredOn || getRegisteredOnDate();
+                        return {
+                            kind: "college", group: "unique", type: application.collegeType || "Arts & Science College",
+                            name, id: `COL-APP-${safeId}`, reg: `REG-APP-${application.id}`,
+                            phone: application.collegePhone || "—", email: application.collegeEmail || "—",
+                            site: application.collegeWebsite || "—", city: application.collegeCity || application.city || application.district || "—",
+                            match: "No Match", status: "Unique", prevStatus: "New", date: created, time: "",
+                            created, matched: created, modified: application.updatedAt || created,
+                        };
+                    })
+                    .filter(Boolean);
+                if (newColleges.length) {
+                    setUniqColleges((previous) => {
+                        const known = new Set(previous.map((record) => String(record.name || "").trim().toLowerCase()));
+                        return [...previous, ...newColleges.filter((record) => !known.has(String(record.name).trim().toLowerCase()))];
+                    });
+                }
+            } catch (error) {
+                console.error("Unable to load applications from backend:", error);
             }
         };
 
         loadBackendApplications();
+        const refreshInterval = window.setInterval(loadBackendApplications, 15000);
 
         return () => {
             cancelled = true;
+            window.clearInterval(refreshInterval);
         };
     }, []);
     const [history, setHistory] = useState(TIMELINE);

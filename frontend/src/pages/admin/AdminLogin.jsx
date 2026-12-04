@@ -190,7 +190,26 @@ export default function AdminLogin() {
       savedColleges = [];
     }
 
-    const college = savedColleges.find((item) => {
+    const defaultCollegeLogins = [
+      {
+        id: "COL2025011",
+        name: "Adithya College of Arts and Science",
+        type: "Arts & Science College",
+        city: "Coimbatore",
+        userId: "adithya.arts@campus",
+        password: "Adi@4826#As",
+      },
+      {
+        id: "COL2025012",
+        name: "Nandha Engineering College",
+        type: "Engineering College",
+        city: "Coimbatore",
+        userId: "nandha.engg@campus",
+        password: "Nan@7391#En",
+      },
+    ];
+
+    const college = [...savedColleges, ...defaultCollegeLogins].find((item) => {
       const ids = [
         item.userId,
         item.username,
