@@ -4341,6 +4341,45 @@ function DashboardHome() {
     };
   }, []);
 
+  // Use the exact unique student + unique college lists maintained by Applications.
+  const [dashboardApplicationCount, setDashboardApplicationCount] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("scp_admin_application_records") || "null");
+      return (Array.isArray(saved?.students) ? saved.students.length : 200) +
+        (Array.isArray(saved?.colleges) ? saved.colleges.length : 300);
+    } catch {
+      return 500;
+    }
+  });
+
+  useEffect(() => {
+    const syncApplicationCount = (event) => {
+      let records = event?.detail;
+      if (!records || !Array.isArray(records.students) || !Array.isArray(records.colleges)) {
+        try {
+          records = JSON.parse(localStorage.getItem("scp_admin_application_records") || "null");
+        } catch (error) {
+          console.error("Unable to sync application count:", error);
+          return;
+        }
+      }
+      if (records && Array.isArray(records.students) && Array.isArray(records.colleges)) {
+        setDashboardApplicationCount(records.students.length + records.colleges.length);
+      }
+    };
+
+    syncApplicationCount();
+    window.addEventListener("scp:applications-updated", syncApplicationCount);
+    window.addEventListener("storage", syncApplicationCount);
+    const refreshInterval = window.setInterval(syncApplicationCount, 15000);
+
+    return () => {
+      window.removeEventListener("scp:applications-updated", syncApplicationCount);
+      window.removeEventListener("storage", syncApplicationCount);
+      window.clearInterval(refreshInterval);
+    };
+  }, []);
+
   const [chartPeriod, setChartPeriod] = useState("30D");
   const [hoverIndex, setHoverIndex] = useState(null);
 
@@ -4626,7 +4665,7 @@ function DashboardHome() {
         <StatCard
           icon="✉"
           title="Applications"
-          value="3,642"
+          value={dashboardApplicationCount.toLocaleString("en-IN")}
           change="+8%"
           description="vs last month"
           iconClass="orange"

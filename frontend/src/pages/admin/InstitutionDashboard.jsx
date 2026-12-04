@@ -193,7 +193,9 @@ const buildCollegeData = (college) => {
     const course = pick(r, baseCourses);
     const location = pick(r, locationPool);
     const roll = r();
-    const status = roll < 0.38 ? "New" : roll < 0.72 ? "Interested" : "Contacted";
+    const status = /adithya.*arts.*science/i.test(String(college.name || "")) && first === "Prakash"
+      ? "New"
+      : roll < 0.38 ? "New" : roll < 0.72 ? "Interested" : "Contacted";
     idCounter += int(r, 3, 11);
 
     const pct12 = int(r, 68, 97);
