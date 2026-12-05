@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 
 const MENU = [
@@ -699,8 +699,69 @@ function printPdf(title, bodyHtml) {
   setTimeout(() => frame.remove(), 120000);
 }
 
-function exportReport(keys, format) {
-  const picked = REPORT_SECTIONS.filter((x) => keys.includes(x.key));
+const APPLICATIONS_API = `${import.meta.env.VITE_API_URL || "http://localhost:8080"}/api/applications`;
+
+function buildStudentAnalytics(applications) {
+  const courseCounts = new Map();
+  const districtCounts = new Map();
+
+  applications.forEach((application) => {
+    const course = String(application.courseName || application.course || "").trim();
+    const city = String(application.city || application.district || "").trim();
+
+    if (course) courseCounts.set(course, (courseCounts.get(course) || 0) + 1);
+    if (city) districtCounts.set(city, (districtCounts.get(city) || 0) + 1);
+  });
+
+  const totalCourses = [...courseCounts.values()].reduce((sum, count) => sum + count, 0);
+  const totalDistricts = [...districtCounts.values()].reduce((sum, count) => sum + count, 0);
+
+  const courses = [...courseCounts.entries()]
+    .map(([name, count], index) => ({
+      name,
+      count,
+      value: totalCourses ? Math.round((count / totalCourses) * 1000) / 10 : 0,
+      color: BUBBLE_COLORS[index % BUBBLE_COLORS.length],
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  const districts = [...districtCounts.entries()]
+    .map(([name, leads], index) => ({
+      name,
+      short: name,
+      leads,
+      pct: totalDistricts ? Math.round((leads / totalDistricts) * 1000) / 10 : 0,
+      growth: "—",
+      card: DISTRICTS.find((item) => item.name.toLowerCase() === name.toLowerCase())?.card,
+      big: DISTRICTS.find((item) => item.name.toLowerCase() === name.toLowerCase())?.big,
+      color: BUBBLE_COLORS[index % BUBBLE_COLORS.length],
+    }))
+    .sort((a, b) => b.leads - a.leads);
+
+  const leaderboard = courses.map((course) => ({
+    name: course.name,
+    interests: `${course.count.toLocaleString("en-IN")} interests`,
+    pct: course.value,
+    color: course.color,
+  }));
+
+  return { courses, districts, leaderboard };
+}
+
+function exportReport(keys, format, courseDemand, districts, leaderboard) {
+  const reportSections = REPORT_SECTIONS.map((section) => {
+    if (section.key === "courses") {
+      return { ...section, rows: () => courseDemand.map((course) => [course.name, `${course.value}%`]) };
+    }
+    if (section.key === "districts") {
+      return { ...section, rows: () => districts.map((district, index) => [index + 1, district.name, num(district.leads), `${district.pct}%`, district.growth]) };
+    }
+    if (section.key === "leaderboard") {
+      return { ...section, rows: () => leaderboard.map((item, index) => [index + 1, item.name, item.interests, `${item.pct}%`]) };
+    }
+    return section;
+  });
+  const picked = reportSections.filter((x) => keys.includes(x.key));
   if (!picked.length) return;
   const name = `reports-analytics-${stamp()}`;
 
@@ -1503,8 +1564,9 @@ function DemandValue({ value }) {
   return <b>{shown}%</b>;
 }
 
-function CourseDemandCard() {
+function CourseDemandCard({ courses }) {
   const ready = useReady();
+  const maxDemand = Math.max(1, ...courses.map((course) => course.value));
   return (
     <Card
       title="Course Demand Analysis"
@@ -1513,7 +1575,7 @@ function CourseDemandCard() {
       delay={180}
     >
       <div className="ra-bars">
-        {COURSE_DEMAND.map((c, i) => (
+        {!courses.length ? <p className="ra-empty-data">No student course selections found yet.</p> : courses.map((c, i) => (
           <div
             className="ra-bar-row demand"
             key={c.name}
@@ -1524,7 +1586,7 @@ function CourseDemandCard() {
               <div
                 className="ra-bar-fill"
                 style={{
-                  width: ready ? `${(c.value / 28) * 100}%` : "0%",
+                  width: ready ? `${(c.value / maxDemand) * 100}%` : "0%",
                   background: c.color,
                   transitionDelay: `${i * 90}ms`,
                 }}
@@ -1551,6 +1613,7 @@ const PIN_POS = {
   Madurai: { x: 91, y: 175, lx: 9, ly: 3, anchor: "start" },
   Salem: { x: 93, y: 97, lx: 9, ly: 3, anchor: "start" },
   Erode: { x: 73, y: 111, lx: 9, ly: 3, anchor: "start" },
+  Tiruchengode: { x: 82, y: 121, lx: 9, ly: 3, anchor: "start" },
   Tirunelveli: { x: 72, y: 229, lx: 9, ly: 3, anchor: "start" },
   Vellore: { x: 137, y: 40, lx: -9, ly: 3, anchor: "end" },
   Thanjavur: { x: 137, y: 136, lx: 9, ly: 3, anchor: "start" },
@@ -1612,7 +1675,7 @@ function BubbleCluster({ items, mode }) {
       <path className="ra-tn-lines" d={TN_LINES} />
 
       {items.map((d, i) => {
-        const p = PIN_POS[d.name];
+        const p = PIN_POS[d.name] || Object.entries(PIN_POS).find(([name]) => name.toLowerCase() === d.name.toLowerCase())?.[1];
         if (!p) return null;
         const color = BUBBLE_COLORS[i % BUBBLE_COLORS.length];
         const minor = big && i >= 10;
@@ -1659,8 +1722,8 @@ function BubbleCluster({ items, mode }) {
   );
 }
 
-function DistrictCard({ onViewAll }) {
-  const top5 = DISTRICTS.slice(0, 5);
+function DistrictCard({ onViewAll, districts }) {
+  const top5 = districts.slice(0, 5);
   return (
     <Card
       title="Student Interest by District"
@@ -1671,7 +1734,7 @@ function DistrictCard({ onViewAll }) {
       <div className="ra-district">
         <BubbleCluster items={top5} mode="card" />
         <ol className="ra-rank">
-          {top5.map((d, i) => (
+          {!top5.length ? <li><em>No student city data found yet.</em></li> : top5.map((d, i) => (
             <li key={d.name}>
               <span>{i + 1}</span>
               <em>{d.name}</em>
@@ -1834,8 +1897,9 @@ function BoardValue({ value }) {
   return <b>{shown}%</b>;
 }
 
-function LeaderboardCard() {
+function LeaderboardCard({ leaderboard }) {
   const ready = useReady();
+  const maxInterest = Math.max(1, ...leaderboard.map((item) => item.pct));
 
   const [phase, setPhase] = useState(0);
   useEffect(() => {
@@ -1843,13 +1907,14 @@ function LeaderboardCard() {
     let timer;
     const step = () => {
       setPhase(i);
-      const wait = i === 6 ? 3200 : 1000;
-      i = (i + 1) % 7;
+      const wait = i === leaderboard.length ? 3200 : 1000;
+      i = (i + 1) % (leaderboard.length + 1);
       timer = setTimeout(step, wait);
     };
+    if (!leaderboard.length) return undefined;
     step();
     return () => clearTimeout(timer);
-  }, []);
+  }, [leaderboard.length]);
   return (
     <Card
       title="Course Popularity Leaderboard"
@@ -1857,8 +1922,8 @@ function LeaderboardCard() {
       icon="▥"
       delay={180}
     >
-      <ul className={`ra-board ${phase === 6 ? "smoking" : ""}`}>
-        {LEADERBOARD.map((l, i) => (
+      <ul className={`ra-board ${phase === leaderboard.length ? "smoking" : ""}`}>
+        {!leaderboard.length ? <li><span className="ra-board-body">No student course selections found yet.</span></li> : leaderboard.map((l, i) => (
           <li
             key={l.name}
             style={{ animationDelay: `${i * 90}ms`, "--sd": `${1.2 + i * 0.35}s` }}
@@ -1873,7 +1938,7 @@ function LeaderboardCard() {
                 <div
                   className="ra-bar-fill"
                   style={{
-                    width: ready ? `${(l.pct / 18.6) * 100}%` : "0%",
+                    width: ready ? `${(l.pct / maxInterest) * 100}%` : "0%",
                     background: l.color,
                     transitionDelay: `${i * 100}ms`,
                   }}
@@ -2050,7 +2115,7 @@ function CustomReportModal({ onClose, onExport }) {
   );
 }
 
-function DistrictModal({ onClose }) {
+function DistrictModal({ onClose, districts }) {
   const ready = useReady(250);
 
   useEffect(() => {
@@ -2063,7 +2128,8 @@ function DistrictModal({ onClose }) {
     };
   }, [onClose]);
 
-  const totalLeads = DISTRICTS.reduce((sum, d) => sum + d.leads, 0);
+  const totalLeads = districts.reduce((sum, d) => sum + d.leads, 0);
+  const maxDistrictShare = Math.max(1, ...districts.map((district) => district.pct));
 
   return (
     <div className="ra-modal-back" onClick={onClose}>
@@ -2090,7 +2156,7 @@ function DistrictModal({ onClose }) {
         <div className="ra-modal-sums">
           <div>
             <small>Total Districts</small>
-            <b>{DISTRICTS.length}</b>
+            <b>{districts.length}</b>
           </div>
           <div>
             <small>Total Leads</small>
@@ -2098,17 +2164,17 @@ function DistrictModal({ onClose }) {
           </div>
           <div>
             <small>Top District</small>
-            <b>{DISTRICTS[0].name}</b>
+            <b>{districts[0]?.name || "—"}</b>
           </div>
         </div>
 
         <div className="ra-modal-body">
           <div className="ra-modal-map">
-            <BubbleCluster items={DISTRICTS} mode="big" />
+            <BubbleCluster items={districts} mode="big" />
           </div>
 
           <ul className="ra-modal-list">
-            {DISTRICTS.map((d, i) => (
+            {districts.map((d, i) => (
               <li key={d.name} style={{ animationDelay: `${Math.min(i, 12) * 50}ms` }}>
                 <span className="no">{i + 1}</span>
                 <div className="info">
@@ -2120,7 +2186,7 @@ function DistrictModal({ onClose }) {
                     <div
                       className="ra-bar-fill"
                       style={{
-                        width: ready ? `${(d.pct / 28) * 100}%` : "0%",
+                        width: ready ? `${(d.pct / maxDistrictShare) * 100}%` : "0%",
                         transitionDelay: `${Math.min(i, 12) * 70}ms`,
                       }}
                     />
@@ -2144,6 +2210,37 @@ export default function ReportsAnalytics({ embedded = false }) {
   const [showDistricts, setShowDistricts] = useState(false);
   const [showCustom, setShowCustom] = useState(false);
   const [toast, setToast] = useState("");
+  const [applications, setApplications] = useState([]);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadApplications = async () => {
+      try {
+        const response = await fetch(APPLICATIONS_API);
+        if (!response.ok) throw new Error(`Applications API returned ${response.status}`);
+        const data = await response.json();
+        const records = Array.isArray(data) ? data : Array.isArray(data.content) ? data.content : [];
+        if (active) setApplications(records);
+      } catch (error) {
+        console.error("Unable to load student applications for reports:", error);
+      } finally {
+        if (active) setAnalyticsLoading(false);
+      }
+    };
+
+    loadApplications();
+    const refresh = setInterval(loadApplications, 30000);
+    return () => {
+      active = false;
+      clearInterval(refresh);
+    };
+  }, []);
+
+  const { courses: dynamicCourses, districts: dynamicDistricts, leaderboard: dynamicLeaderboard } = useMemo(
+    () => buildStudentAnalytics(applications),
+    [applications],
+  );
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -2208,7 +2305,7 @@ export default function ReportsAnalytics({ embedded = false }) {
 
   const runExport = (keys, format) => {
     if (!keys.length) return;
-    exportReport(keys, format);
+    exportReport(keys, format, dynamicCourses, dynamicDistricts, dynamicLeaderboard);
     setToast(
       format === "excel"
         ? "Excel report downloaded"
@@ -2231,6 +2328,7 @@ export default function ReportsAnalytics({ embedded = false }) {
 
         <div className="ra-content">
           <PageHeader onExport={runExport} />
+          {analyticsLoading && <p className="ra-empty-data">Loading student application data...</p>}
 
           <div className="ra-stats">
             {STATS.map((s, i) => (
@@ -2249,13 +2347,13 @@ export default function ReportsAnalytics({ embedded = false }) {
 
           <div className="ra-row three">
             <CollegesCard />
-            <CourseDemandCard />
-            <DistrictCard onViewAll={() => setShowDistricts(true)} />
+            <CourseDemandCard courses={dynamicCourses} />
+            <DistrictCard districts={dynamicDistricts} onViewAll={() => setShowDistricts(true)} />
           </div>
 
           <div className="ra-row three">
             <TransactionCard />
-            <LeaderboardCard />
+            <LeaderboardCard leaderboard={dynamicLeaderboard} />
             <InsightsCard />
           </div>
 
@@ -2264,7 +2362,7 @@ export default function ReportsAnalytics({ embedded = false }) {
       </main>
 
       {showDistricts && (
-        <DistrictModal onClose={() => setShowDistricts(false)} />
+        <DistrictModal districts={dynamicDistricts} onClose={() => setShowDistricts(false)} />
       )}
 
       {showCustom && (
@@ -2284,6 +2382,7 @@ export default function ReportsAnalytics({ embedded = false }) {
 }
 
 const CSS = `
+ .ra-empty-data { color: #66758f; font-size: 13px; padding: 12px 4px; margin: 0; }
  .ra-app {
   --navy: #0f2447;
   --navy-2: #16315f;
